@@ -96,9 +96,9 @@ func TestNRFHTTPSClientPreservesCertificateVerification(t *testing.T) {
 	server.StartTLS()
 	defer server.Close()
 
-	httpClient, err := newNRFHTTPClient(server.URL)
+	httpClient, err := newNRFHTTPClient(server.URL, time.Second)
 	if err != nil {
-		t.Fatalf("newNRFHTTPClient() error = %v", err)
+		t.Fatalf("newNRFHTTPClient(, time.Second) error = %v", err)
 	}
 	request, err := http.NewRequestWithContext(context.Background(), http.MethodGet, server.URL, nil)
 	if err != nil {
@@ -125,9 +125,9 @@ func TestRegisterNFInstanceUsesGeneratedClientInterception(t *testing.T) {
 	defer gock.Off()
 
 	nrfURI := "http://127.0.0.10:8000"
-	httpClient, err := newNRFHTTPClient(nrfURI)
+	httpClient, err := newNRFHTTPClient(nrfURI, time.Second)
 	if err != nil {
-		t.Fatalf("newNRFHTTPClient() error = %v", err)
+		t.Fatalf("newNRFHTTPClient(, time.Second) error = %v", err)
 	}
 	gock.InterceptClient(httpClient)
 	defer gock.RestoreClient(httpClient)
@@ -215,9 +215,9 @@ func TestRegisterNFInstanceRetriesTransportFailureThenRecovers(t *testing.T) {
 	}))
 	defer server.Close()
 
-	httpClient, err := newNRFHTTPClient(server.URL)
+	httpClient, err := newNRFHTTPClient(server.URL, time.Second)
 	if err != nil {
-		t.Fatalf("newNRFHTTPClient() error = %v", err)
+		t.Fatalf("newNRFHTTPClient(, time.Second) error = %v", err)
 	}
 	baseTransport := httpClient.Transport
 	var attempts atomic.Int32
@@ -874,7 +874,7 @@ func writeProblemResponse(t *testing.T, w http.ResponseWriter, statusCode int) {
 }
 
 func newTestNrfService() *NrfService {
-	service := newNrfService()
+	service := newNrfService(time.Second)
 	service.initialRetryDelay = time.Millisecond
 	service.maximumRetryDelay = 2 * time.Millisecond
 	return service

@@ -38,13 +38,7 @@ func (c *Consumer) Send(ctx context.Context, request Request) (*Response, error)
 	if request.ContentType != "" {
 		outbound.Header.Set("Content-Type", request.ContentType)
 	}
-	client := &http.Client{
-		Timeout: c.Config().GetRequestTimeout(),
-		CheckRedirect: func(*http.Request, []*http.Request) error {
-			return http.ErrUseLastResponse
-		},
-	}
-	response, err := client.Do(outbound)
+	response, err := c.client.Do(outbound)
 	if err != nil {
 		return nil, err
 	}

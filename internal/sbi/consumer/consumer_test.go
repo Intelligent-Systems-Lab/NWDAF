@@ -40,7 +40,9 @@ func (a *testConsumerApp) Context() *nwdaf_context.NWDAFContext {
 
 // TestConsumerContext tests Consumer.Context() method
 func TestConsumerContext(t *testing.T) {
-	app := newTestConsumerApp(nil)
+	app := newTestConsumerApp(&factory.Config{Configuration: &factory.Configuration{
+		Backend: &factory.Backend{RequestTimeout: factory.NwdafBackendDefaultRequestTimeout},
+	}})
 	c, err := NewConsumer(app)
 	if err != nil {
 		t.Fatalf("NewConsumer failed: %v", err)

@@ -60,14 +60,17 @@ type NrfService struct {
 	maximumRetryDelay   time.Duration
 }
 
-func newNrfService() *NrfService {
+// newNrfService builds the NRF clients; timeout bounds each NRF request.
+func newNrfService(timeout time.Duration) *NrfService {
 	return &NrfService{
 		nfManagementClients: make(map[string]*NFManagement.APIClient),
 		nfManagementHTTP:    make(map[string]*http.Client),
 		accessTokenClients:  make(map[string]*AccessToken.APIClient),
-		httpClientFactory:   newNRFHTTPClient,
-		initialRetryDelay:   initialNRFRegistrationRetry,
-		maximumRetryDelay:   maximumNRFRegistrationRetry,
+		httpClientFactory: func(nrfURI string) (*http.Client, error) {
+			return newNRFHTTPClient(nrfURI, timeout)
+		},
+		initialRetryDelay: initialNRFRegistrationRetry,
+		maximumRetryDelay: maximumNRFRegistrationRetry,
 	}
 }
 
@@ -80,11 +83,7 @@ func (s *NrfService) getNFManagementHTTPClient(nrfURI string) (*http.Client, err
 	if client, ok := s.nfManagementHTTP[nrfURI]; ok {
 		return client, nil
 	}
-	httpClientFactory := s.httpClientFactory
-	if httpClientFactory == nil {
-		httpClientFactory = newNRFHTTPClient
-	}
-	client, err := httpClientFactory(nrfURI)
+	client, err := s.httpClientFactory(nrfURI)
 	if err != nil {
 		return nil, err
 	}
@@ -106,11 +105,7 @@ func (s *NrfService) getAccessTokenClient(nrfURI string) (*AccessToken.APIClient
 	configuration := AccessToken.NewConfiguration()
 	configuration.SetBasePath(nrfURI)
 	configuration.SetMetrics(sbi_metrics.SbiMetricHook)
-	httpClientFactory := s.httpClientFactory
-	if httpClientFactory == nil {
-		httpClientFactory = newNRFHTTPClient
-	}
-	httpClient, err := httpClientFactory(nrfURI)
+	httpClient, err := s.httpClientFactory(nrfURI)
 	if err != nil {
 		return nil, err
 	}
@@ -134,11 +129,7 @@ func (s *NrfService) getNFManagementClient(nrfURI string) (*NFManagement.APIClie
 	configuration := NFManagement.NewConfiguration()
 	configuration.SetBasePath(nrfURI)
 	configuration.SetMetrics(sbi_metrics.SbiMetricHook)
-	httpClientFactory := s.httpClientFactory
-	if httpClientFactory == nil {
-		httpClientFactory = newNRFHTTPClient
-	}
-	httpClient, err := httpClientFactory(nrfURI)
+	httpClient, err := s.httpClientFactory(nrfURI)
 	if err != nil {
 		return nil, err
 	}
@@ -148,7 +139,7 @@ func (s *NrfService) getNFManagementClient(nrfURI string) (*NFManagement.APIClie
 	return client, nil
 }
 
-func newNRFHTTPClient(nrfURI string) (*http.Client, error) {
+func newNRFHTTPClient(nrfURI string, timeout time.Duration) (*http.Client, error) {
 	parsed, err := url.Parse(nrfURI)
 	if err != nil {
 		return nil, fmt.Errorf("parse NRF URI for HTTP client: %w", err)
@@ -177,7 +168,7 @@ func newNRFHTTPClient(nrfURI string) (*http.Client, error) {
 
 	return &http.Client{
 		Transport: otelhttp.NewTransport(transport),
-		Timeout:   openapi.TimeoutPeriod,
+		Timeout:   timeout,
 		CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
 			return http.ErrUseLastResponse
 		},

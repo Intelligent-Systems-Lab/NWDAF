@@ -4,6 +4,7 @@ package consumer
 
 import (
 	"context"
+	"net/http"
 
 	nwdaf_context "github.com/free5gc/nwdaf/internal/context"
 	"github.com/free5gc/nwdaf/internal/logger"
@@ -21,13 +22,23 @@ type Consumer struct {
 	nwdaf
 
 	nrfService *NrfService
+	// client sends the requests of the internal API; it does not follow
+	// redirects so that the backend sees the NF response as is.
+	client *http.Client
 }
 
 // NewConsumer creates a new Consumer with all service clients initialized.
 func NewConsumer(nwdaf nwdaf) (*Consumer, error) {
+	timeout := nwdaf.Config().GetRequestTimeout()
 	c := &Consumer{
 		nwdaf:      nwdaf,
-		nrfService: newNrfService(),
+		nrfService: newNrfService(timeout),
+		client: &http.Client{
+			Timeout: timeout,
+			CheckRedirect: func(*http.Request, []*http.Request) error {
+				return http.ErrUseLastResponse
+			},
+		},
 	}
 
 	consumerLog.Info("Consumer initialized")
