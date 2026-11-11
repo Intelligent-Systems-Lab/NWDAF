@@ -1,0 +1,48 @@
+package message
+
+const (
+	eventsAPI    = "TS29520_Nnwdaf_EventsSubscription.yaml"
+	provisionAPI = "TS29520_Nnwdaf_MLModelProvision.yaml"
+	monitorAPI   = "TS29520_Nnwdaf_MLModelMonitor.yaml"
+	trainingAPI  = "TS29520_Nnwdaf_MLModelTraining.yaml"
+)
+
+// The NWDAF messages. A request body that creates or replaces a resource
+// differs from the representation in a response only where a clause tells
+// them apart.
+var (
+	EventsSubscriptionRequest = newMessage(eventsAPI, "NnwdafEventsSubscription",
+		eventsSubscriptionRequest, eventsSubscription)
+	EventsSubscription  = newMessage(eventsAPI, "NnwdafEventsSubscription", eventsSubscription)
+	EventsNotifications = newArrayMessage(eventsAPI, "NnwdafEventsSubscriptionNotification",
+		eventsNotifications)
+
+	ProvisionSubscription  = newMessage(provisionAPI, "NwdafMLModelProvSubsc", provisionSubscription)
+	ProvisionNotifications = newArrayMessage(provisionAPI, "NwdafMLModelProvNotif", provisionNotifications)
+
+	MonitorRegistration = newMessage(monitorAPI, "MLModelMonitorReg")
+	MonitorSubscription = newMessage(monitorAPI, "MLModelMonitorSub", monitorSubscription)
+	MonitorNotification = newMessage(monitorAPI, "MLModelMonitorNotify", monitorNotification)
+
+	TrainingSubscriptionRequest = newMessage(trainingAPI, "NwdafMLModelTrainSubsc",
+		trainingSubscriptionRequest, trainingSubscriptionResource)
+	TrainingSubscription      = newMessage(trainingAPI, "NwdafMLModelTrainSubsc", trainingSubscriptionResource)
+	TrainingSubscriptionPatch = newMessage(trainingAPI, "NwdafMLModelTrainSubscPatch",
+		trainingSubscriptionPatch)
+	TrainingNotification = newMessage(trainingAPI, "NwdafMLModelTrainNotif", trainingNotification)
+)
+
+// The messages of the other NFs that the backends reach through Go. Their
+// single-message clauses are not checked.
+var (
+	SearchResult        = newMessage("TS29510_Nnrf_NFDiscovery.yaml", "SearchResult")
+	GroupIdentifiers    = newMessage("TS29503_Nudm_SDM.yaml", "GroupIdentifiers")
+	SmfRegistrationInfo = newMessage("TS29503_Nudm_UECM.yaml", "SmfRegistrationInfo")
+	EventExposure       = newMessage("TS29508_Nsmf_EventExposure.yaml", "NsmfEventExposure")
+
+	DataStoreRecord           = newMessage("TS29575_Nadrf_DataManagement.yaml", "NadrfDataStoreRecord")
+	DataRetrievalSubscription = newMessage("TS29575_Nadrf_DataManagement.yaml",
+		"NadrfDataRetrievalSubscription")
+	MLModelStoreRecord   = newMessage("TS29575_Nadrf_MLModelManagement.yaml", "NadrfMLModelStoreRecord")
+	MLModelDeleteResults = newArrayMessage("TS29575_Nadrf_MLModelManagement.yaml", "MLModelDelResult")
+)
