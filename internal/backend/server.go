@@ -11,16 +11,24 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/free5gc/nwdaf/internal/logger"
+	"github.com/free5gc/nwdaf/internal/sbi/consumer"
 	"github.com/free5gc/nwdaf/pkg/factory"
+	"github.com/free5gc/openapi/models"
 	"github.com/free5gc/util/httpwrapper"
 	logger_util "github.com/free5gc/util/logger"
 )
 
-// ResponseSourceHeader marks every internal API response with its origin
-// (architecture section 9.1).
+// Internal headers (architecture section 9.1). TargetAPIRootHeader carries
+// the apiRoot of the NF a request goes to and TargetURIHeader the URI of a
+// notification to send; ResponseSourceHeader marks every internal API response
+// with its origin.
 const (
-	ResponseSourceHeader = "X-NWDAF-Response-Source"
-	ResponseSourceGo     = "GO"
+	TargetAPIRootHeader       = "X-NWDAF-Target-Api-Root"
+	TargetURIHeader           = "X-NWDAF-Target-Uri"
+	ResponseSourceHeader      = "X-NWDAF-Response-Source"
+	ResponseSourcePeer        = "PEER"
+	ResponseSourcePeerInvalid = "PEER_INVALID"
+	ResponseSourceGo          = "GO"
 )
 
 // Server is the single backend-facing internal API: one listener on
@@ -28,23 +36,33 @@ const (
 type Server struct {
 	cfg          *factory.Config
 	nfInstanceID string
+	consumer     *consumer.Consumer
 	httpServer   *http.Server
 	listener     net.Listener
 	router       *gin.Engine
 }
 
 // NewServer builds the internal API. nfInstanceID is the NF instance ID that
-// the NWDAF context holds.
-func NewServer(cfg *factory.Config, nfInstanceID string) (*Server, error) {
+// the NWDAF context holds, and consumer sends the requests that backends ask
+// Go to send.
+func NewServer(cfg *factory.Config, nfInstanceID string, consumer *consumer.Consumer) (*Server, error) {
 	gin.SetMode(gin.ReleaseMode)
 
 	s := &Server{
 		cfg:          cfg,
 		nfInstanceID: nfInstanceID,
+		consumer:     consumer,
 		router:       logger_util.NewGinWithLogrus(logger.GinLog),
 	}
 	s.router.Use(gin.Recovery())
 	s.router.GET("/internal/nwdaf-context", s.HandleGetNwdafContext)
+	s.router.POST("/internal/notifications/:apiName", s.HandleSendNotification)
+	for _, operation := range standardOperations() {
+		s.router.Handle(operation.method, operation.path, s.handleStandard(operation))
+	}
+	s.router.NoRoute(func(c *gin.Context) {
+		writeGoProblem(c, &models.ProblemDetails{Status: http.StatusNotFound})
+	})
 
 	httpServer, err := httpwrapper.NewHttp2Server(cfg.GetBackendBindingAddr(), "", s.router)
 	if err != nil {

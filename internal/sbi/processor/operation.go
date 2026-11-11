@@ -1,11 +1,6 @@
 package processor
 
 import (
-	"errors"
-	"fmt"
-	"mime"
-	"net/http"
-
 	"github.com/gin-gonic/gin"
 
 	"github.com/free5gc/nwdaf/internal/backend"
@@ -40,48 +35,36 @@ const (
 )
 
 // operationContract is the role of an operation and the responses that
-// TS 29.520 declares for it. Error statuses fall under the "default" response
-// of every operation.
+// TS 29.520 declares for it.
 type operationContract struct {
-	role factory.Role
-	// success maps each declared success status to the check of its body; a
-	// nil check means the status carries no body.
-	success map[int]func([]byte) error
-	// redirect reports whether the operation declares 307 and 308.
-	redirect bool
+	role      factory.Role
+	responses backend.Responses
 }
+
+var (
+	checkEventsSubscription    = backend.Body(parseEventsSubscription)
+	checkProvisionSubscription = backend.Body(wire.ParseMLModelProvisionSubscription)
+	checkMonitorRegistration   = backend.Body(wire.ParseMLModelMonitorRegistration)
+	checkMonitorSubscription   = backend.Body(wire.ParseMLModelMonitorSubscription)
+	checkTrainingSubscription  = backend.Body(trainingwire.ParseNwdafMLModelTrainSubsc)
+)
 
 var operationContracts = map[Operation]operationContract{
-	EventsSubscribe:      {role: factory.RoleAnLF, success: created(checkEventsSubscription)},
-	EventsUpdate:         {role: factory.RoleAnLF, redirect: true, success: updated(checkEventsSubscription)},
-	EventsUnsubscribe:    {role: factory.RoleAnLF, redirect: true, success: deleted()},
-	ProvisionSubscribe:   {role: factory.RoleMTLF, success: created(checkProvisionSubscription)},
-	ProvisionUpdate:      {role: factory.RoleMTLF, redirect: true, success: updated(checkProvisionSubscription)},
-	ProvisionUnsubscribe: {role: factory.RoleMTLF, redirect: true, success: deleted()},
-	MonitorRegister:      {role: factory.RoleMTLF, success: created(checkMonitorRegistration)},
-	MonitorDeregister:    {role: factory.RoleMTLF, redirect: true, success: deleted()},
-	MonitorSubscribe:     {role: factory.RoleAnLF, success: created(checkMonitorSubscription)},
-	MonitorUpdate:        {role: factory.RoleAnLF, redirect: true, success: updated(checkMonitorSubscription)},
-	MonitorUnsubscribe:   {role: factory.RoleAnLF, redirect: true, success: deleted()},
-	TrainingSubscribe:    {role: factory.RoleMTLF, success: created(checkTrainingSubscription)},
-	TrainingUpdate:       {role: factory.RoleMTLF, redirect: true, success: updated(checkTrainingSubscription)},
-	TrainingModify:       {role: factory.RoleMTLF, redirect: true, success: updated(checkTrainingSubscription)},
-	TrainingUnsubscribe:  {role: factory.RoleMTLF, redirect: true, success: deleted()},
-}
-
-// created is the success of a create: 201 with the resource.
-func created(check func([]byte) error) map[int]func([]byte) error {
-	return map[int]func([]byte) error{http.StatusCreated: check}
-}
-
-// updated is the success of an update: 200 with the resource, or 204.
-func updated(check func([]byte) error) map[int]func([]byte) error {
-	return map[int]func([]byte) error{http.StatusOK: check, http.StatusNoContent: nil}
-}
-
-// deleted is the success of a delete: 204.
-func deleted() map[int]func([]byte) error {
-	return map[int]func([]byte) error{http.StatusNoContent: nil}
+	EventsSubscribe:      {role: factory.RoleAnLF, responses: backend.Created(checkEventsSubscription)},
+	EventsUpdate:         {role: factory.RoleAnLF, responses: backend.Updated(checkEventsSubscription)},
+	EventsUnsubscribe:    {role: factory.RoleAnLF, responses: backend.NoContent()},
+	ProvisionSubscribe:   {role: factory.RoleMTLF, responses: backend.Created(checkProvisionSubscription)},
+	ProvisionUpdate:      {role: factory.RoleMTLF, responses: backend.Updated(checkProvisionSubscription)},
+	ProvisionUnsubscribe: {role: factory.RoleMTLF, responses: backend.NoContent()},
+	MonitorRegister:      {role: factory.RoleMTLF, responses: backend.Created(checkMonitorRegistration)},
+	MonitorDeregister:    {role: factory.RoleMTLF, responses: backend.NoContent()},
+	MonitorSubscribe:     {role: factory.RoleAnLF, responses: backend.Created(checkMonitorSubscription)},
+	MonitorUpdate:        {role: factory.RoleAnLF, responses: backend.Updated(checkMonitorSubscription)},
+	MonitorUnsubscribe:   {role: factory.RoleAnLF, responses: backend.NoContent()},
+	TrainingSubscribe:    {role: factory.RoleMTLF, responses: backend.Created(checkTrainingSubscription)},
+	TrainingUpdate:       {role: factory.RoleMTLF, responses: backend.Updated(checkTrainingSubscription)},
+	TrainingModify:       {role: factory.RoleMTLF, responses: backend.Updated(checkTrainingSubscription)},
+	TrainingUnsubscribe:  {role: factory.RoleMTLF, responses: backend.NoContent()},
 }
 
 // ForwardOperation forwards an external request to the backend of the role
@@ -91,21 +74,34 @@ func deleted() map[int]func([]byte) error {
 // not configured, the backend does not answer, or the backend response does
 // not conform to the operation.
 func (p *Processor) ForwardOperation(c *gin.Context, operation Operation, body []byte) *models.ProblemDetails {
-	request := backend.ForwardRequest{
+	contract := operationContracts[operation]
+	return p.forward(c, contract.role, backend.ForwardRequest{
 		Method:      c.Request.Method,
 		Path:        c.Request.URL.EscapedPath(),
 		RawQuery:    c.Request.URL.RawQuery,
 		ContentType: c.GetHeader("Content-Type"),
 		Body:        body,
-	}
-	contract := operationContracts[operation]
-	response, problem := backend.Forward(c.Request.Context(), p.config(), contract.role, request)
+	}, contract.responses)
+}
+
+// forward sends request to the backend of role and writes its response to c
+// as is. It returns the problem to answer instead when the role is not
+// configured, the backend does not answer, or the backend response does not
+// conform to responses.
+func (p *Processor) forward(
+	c *gin.Context,
+	role factory.Role,
+	request backend.ForwardRequest,
+	responses backend.Responses,
+) *models.ProblemDetails {
+	response, problem := backend.Forward(c.Request.Context(), p.config(), role, request)
 	if problem != nil {
 		return problem
 	}
-	if err := contract.check(response); err != nil {
+	if err := responses.Check(response.StatusCode, response.ContentType, response.Location,
+		response.Body); err != nil {
 		logger.ProcLog.Errorf("%s backend answered %s %s with a nonconforming response: %v",
-			contract.role, request.Method, request.Path, err)
+			role, request.Method, request.Path, err)
 		return openapi.ProblemDetailsSystemFailure("the backend response does not conform to the operation")
 	}
 	if response.Location != "" {
@@ -119,58 +115,10 @@ func (p *Processor) ForwardOperation(c *gin.Context, operation Operation, body [
 	return nil
 }
 
-func (o operationContract) check(response *backend.ForwardResponse) error {
-	status := response.StatusCode
-	if status >= http.StatusBadRequest {
-		return nil
-	}
-	if o.redirect && (status == http.StatusTemporaryRedirect || status == http.StatusPermanentRedirect) {
-		if response.Location == "" {
-			return fmt.Errorf("status %d has no Location", status)
-		}
-		return nil
-	}
-	checkBody, declared := o.success[status]
-	if !declared {
-		return fmt.Errorf("status %d is not declared for the operation", status)
-	}
-	if status == http.StatusCreated && response.Location == "" {
-		return errors.New("status 201 has no Location")
-	}
-	if checkBody == nil {
-		if len(response.Body) != 0 {
-			return fmt.Errorf("status %d carries a body", status)
-		}
-		return nil
-	}
-	mediaType, _, err := mime.ParseMediaType(response.ContentType)
-	if err != nil || mediaType != "application/json" {
-		return fmt.Errorf("status %d body is not application/json", status)
-	}
-	return checkBody(response.Body)
-}
-
-func checkEventsSubscription(body []byte) error {
+func parseEventsSubscription(body []byte) (*models.NnwdafEventsSubscription, error) {
 	var value models.NnwdafEventsSubscription
-	return openapi.Deserialize(&value, body, "application/json")
-}
-
-func checkProvisionSubscription(body []byte) error {
-	_, err := wire.ParseMLModelProvisionSubscription(body)
-	return err
-}
-
-func checkMonitorRegistration(body []byte) error {
-	_, err := wire.ParseMLModelMonitorRegistration(body)
-	return err
-}
-
-func checkMonitorSubscription(body []byte) error {
-	_, err := wire.ParseMLModelMonitorSubscription(body)
-	return err
-}
-
-func checkTrainingSubscription(body []byte) error {
-	_, err := trainingwire.ParseNwdafMLModelTrainSubsc(body)
-	return err
+	if err := openapi.Deserialize(&value, body, "application/json"); err != nil {
+		return nil, err
+	}
+	return &value, nil
 }

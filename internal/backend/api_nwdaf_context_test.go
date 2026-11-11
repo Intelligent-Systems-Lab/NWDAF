@@ -29,7 +29,7 @@ func testConfig() *factory.Config {
 
 func TestGetNwdafContextReportsIdentityAPIRootAndConfiguredRoles(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	server, err := backend.NewServer(testConfig(), "33333333-3333-4333-8333-333333333333")
+	server, err := backend.NewServer(testConfig(), "33333333-3333-4333-8333-333333333333", nil)
 	if err != nil {
 		t.Fatalf("NewServer() error = %v", err)
 	}

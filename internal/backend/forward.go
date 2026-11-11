@@ -81,16 +81,22 @@ func Forward(
 }
 
 func transportProblem(role factory.Role, err error) *models.ProblemDetails {
-	var netErr net.Error
-	if errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &netErr) && netErr.Timeout()) {
+	if timedOut(err) {
 		return &models.ProblemDetails{
 			Status: http.StatusGatewayTimeout,
 			Title:  http.StatusText(http.StatusGatewayTimeout),
 			Detail: fmt.Sprintf("the %s backend did not answer in time", role),
-			Cause:  "TIMED_OUT_REQUEST",
+			Cause:  causeTimedOutRequest,
 		}
 	}
 	return unreachableProblem(role, err)
+}
+
+// timedOut reports whether a request failed because no response arrived in
+// time.
+func timedOut(err error) bool {
+	var netErr net.Error
+	return errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &netErr) && netErr.Timeout())
 }
 
 func unreachableProblem(role factory.Role, err error) *models.ProblemDetails {
