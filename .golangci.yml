@@ -21,10 +21,15 @@ linters:
   enable:
     - asciicheck
     - bodyclose
+    - depguard
     - dogsled
+    - dupl
     - errcheck
+    - forbidigo
+    - funlen
     - goconst
     - gocritic
+    - gocyclo
     - godox
     - govet
     - ineffassign
@@ -55,6 +60,213 @@ linters:
           deny:
             - pkg: github.com/sirupsen/logrus
               desc: logging is allowed only by logutils.Log
+        # Package dependencies follow the package table in
+        # nwdaf-docs/docs/development-policy/code-structure.md. Lax mode: an
+        # import is denied when it is not in the package's "may import"
+        # column; the more specific allow entry overrides a broader deny.
+        # Packages missing from the table (internal/anlf, internal/mtlf,
+        # internal/sbi/notifier, pkg/mockapp, pkg/service) have no rule.
+        cmd:
+          list-mode: lax
+          files:
+            - "**/cmd/*.go"
+          deny:
+            - pkg: github.com/free5gc/nwdaf/internal/logger
+            - pkg: github.com/free5gc/nwdaf/internal/util
+            - pkg: github.com/free5gc/nwdaf/internal/compat
+            - pkg: github.com/free5gc/nwdaf/internal/context
+            - pkg: github.com/free5gc/nwdaf/internal/sbi
+            - pkg: github.com/free5gc/nwdaf/internal/sbi/processor
+            - pkg: github.com/free5gc/nwdaf/internal/sbi/consumer
+            - pkg: github.com/free5gc/nwdaf/internal/sbi/notifier
+            - pkg: github.com/free5gc/nwdaf/internal/backend
+            - pkg: github.com/free5gc/nwdaf/internal/anlf
+            - pkg: github.com/free5gc/nwdaf/internal/mtlf
+            - pkg: github.com/free5gc/nwdaf/internal/mlmodel
+        pkg-app:
+          list-mode: lax
+          files:
+            - "**/pkg/app/*.go"
+          deny:
+            - pkg: github.com/free5gc/nwdaf/pkg/service
+            - pkg: github.com/free5gc/nwdaf/pkg/mockapp
+            - pkg: github.com/free5gc/nwdaf/internal/logger
+            - pkg: github.com/free5gc/nwdaf/internal/util
+            - pkg: github.com/free5gc/nwdaf/internal/compat
+            - pkg: github.com/free5gc/nwdaf/internal/sbi
+            - pkg: github.com/free5gc/nwdaf/internal/sbi/processor
+            - pkg: github.com/free5gc/nwdaf/internal/sbi/consumer
+            - pkg: github.com/free5gc/nwdaf/internal/sbi/notifier
+            - pkg: github.com/free5gc/nwdaf/internal/backend
+            - pkg: github.com/free5gc/nwdaf/internal/anlf
+            - pkg: github.com/free5gc/nwdaf/internal/mtlf
+            - pkg: github.com/free5gc/nwdaf/internal/mlmodel
+        pkg-factory:
+          list-mode: lax
+          files:
+            - "**/pkg/factory/*.go"
+          deny:
+            - pkg: github.com/free5gc/nwdaf/pkg/service
+            - pkg: github.com/free5gc/nwdaf/pkg/app
+            - pkg: github.com/free5gc/nwdaf/pkg/mockapp
+            - pkg: github.com/free5gc/nwdaf/internal/util
+            - pkg: github.com/free5gc/nwdaf/internal/compat
+            - pkg: github.com/free5gc/nwdaf/internal/context
+            - pkg: github.com/free5gc/nwdaf/internal/sbi
+            - pkg: github.com/free5gc/nwdaf/internal/sbi/processor
+            - pkg: github.com/free5gc/nwdaf/internal/sbi/consumer
+            - pkg: github.com/free5gc/nwdaf/internal/sbi/notifier
+            - pkg: github.com/free5gc/nwdaf/internal/backend
+            - pkg: github.com/free5gc/nwdaf/internal/anlf
+            - pkg: github.com/free5gc/nwdaf/internal/mtlf
+            - pkg: github.com/free5gc/nwdaf/internal/mlmodel
+        internal-logger:
+          list-mode: lax
+          files:
+            - "**/internal/logger/*.go"
+          deny:
+            - pkg: github.com/free5gc/nwdaf/pkg/service
+            - pkg: github.com/free5gc/nwdaf/pkg/app
+            - pkg: github.com/free5gc/nwdaf/pkg/factory
+            - pkg: github.com/free5gc/nwdaf/pkg/mockapp
+            - pkg: github.com/free5gc/nwdaf/internal/util
+            - pkg: github.com/free5gc/nwdaf/internal/compat
+            - pkg: github.com/free5gc/nwdaf/internal/context
+            - pkg: github.com/free5gc/nwdaf/internal/sbi
+            - pkg: github.com/free5gc/nwdaf/internal/sbi/processor
+            - pkg: github.com/free5gc/nwdaf/internal/sbi/consumer
+            - pkg: github.com/free5gc/nwdaf/internal/sbi/notifier
+            - pkg: github.com/free5gc/nwdaf/internal/backend
+            - pkg: github.com/free5gc/nwdaf/internal/anlf
+            - pkg: github.com/free5gc/nwdaf/internal/mtlf
+            - pkg: github.com/free5gc/nwdaf/internal/mlmodel
+        internal-util:
+          list-mode: lax
+          files:
+            - "**/internal/util/*.go"
+          deny:
+            - pkg: github.com/free5gc/nwdaf/pkg/service
+            - pkg: github.com/free5gc/nwdaf/pkg/app
+            - pkg: github.com/free5gc/nwdaf/pkg/factory
+            - pkg: github.com/free5gc/nwdaf/pkg/mockapp
+            - pkg: github.com/free5gc/nwdaf/internal/logger
+            - pkg: github.com/free5gc/nwdaf/internal/compat
+            - pkg: github.com/free5gc/nwdaf/internal/context
+            - pkg: github.com/free5gc/nwdaf/internal/sbi
+            - pkg: github.com/free5gc/nwdaf/internal/sbi/processor
+            - pkg: github.com/free5gc/nwdaf/internal/sbi/consumer
+            - pkg: github.com/free5gc/nwdaf/internal/sbi/notifier
+            - pkg: github.com/free5gc/nwdaf/internal/backend
+            - pkg: github.com/free5gc/nwdaf/internal/anlf
+            - pkg: github.com/free5gc/nwdaf/internal/mtlf
+            - pkg: github.com/free5gc/nwdaf/internal/mlmodel
+        internal-compat:
+          list-mode: lax
+          files:
+            - "**/internal/compat/*.go"
+          deny:
+            - pkg: github.com/free5gc/nwdaf/pkg/service
+            - pkg: github.com/free5gc/nwdaf/pkg/app
+            - pkg: github.com/free5gc/nwdaf/pkg/factory
+            - pkg: github.com/free5gc/nwdaf/pkg/mockapp
+            - pkg: github.com/free5gc/nwdaf/internal/logger
+            - pkg: github.com/free5gc/nwdaf/internal/util
+            - pkg: github.com/free5gc/nwdaf/internal/context
+            - pkg: github.com/free5gc/nwdaf/internal/sbi
+            - pkg: github.com/free5gc/nwdaf/internal/sbi/processor
+            - pkg: github.com/free5gc/nwdaf/internal/sbi/consumer
+            - pkg: github.com/free5gc/nwdaf/internal/sbi/notifier
+            - pkg: github.com/free5gc/nwdaf/internal/backend
+            - pkg: github.com/free5gc/nwdaf/internal/anlf
+            - pkg: github.com/free5gc/nwdaf/internal/mtlf
+            - pkg: github.com/free5gc/nwdaf/internal/mlmodel
+        internal-context:
+          list-mode: lax
+          files:
+            - "**/internal/context/*.go"
+          deny:
+            - pkg: github.com/free5gc/nwdaf/pkg/service
+            - pkg: github.com/free5gc/nwdaf/pkg/app
+            - pkg: github.com/free5gc/nwdaf/pkg/mockapp
+            - pkg: github.com/free5gc/nwdaf/internal/util
+            - pkg: github.com/free5gc/nwdaf/internal/sbi
+            - pkg: github.com/free5gc/nwdaf/internal/sbi/processor
+            - pkg: github.com/free5gc/nwdaf/internal/sbi/consumer
+            - pkg: github.com/free5gc/nwdaf/internal/sbi/notifier
+            - pkg: github.com/free5gc/nwdaf/internal/backend
+            - pkg: github.com/free5gc/nwdaf/internal/anlf
+            - pkg: github.com/free5gc/nwdaf/internal/mtlf
+            - pkg: github.com/free5gc/nwdaf/internal/mlmodel
+        internal-sbi:
+          list-mode: lax
+          files:
+            - "**/internal/sbi/*.go"
+          deny:
+            - pkg: github.com/free5gc/nwdaf/pkg/service
+            - pkg: github.com/free5gc/nwdaf/pkg/mockapp
+            - pkg: github.com/free5gc/nwdaf/internal/sbi/consumer
+            - pkg: github.com/free5gc/nwdaf/internal/sbi/notifier
+            - pkg: github.com/free5gc/nwdaf/internal/backend
+            - pkg: github.com/free5gc/nwdaf/internal/anlf
+            - pkg: github.com/free5gc/nwdaf/internal/mtlf
+            - pkg: github.com/free5gc/nwdaf/internal/mlmodel
+        internal-sbi-processor:
+          list-mode: lax
+          files:
+            - "**/internal/sbi/processor/*.go"
+          deny:
+            - pkg: github.com/free5gc/nwdaf/pkg/service
+            - pkg: github.com/free5gc/nwdaf/pkg/mockapp
+            - pkg: github.com/free5gc/nwdaf/internal/util
+            - pkg: github.com/free5gc/nwdaf/internal/sbi
+            - pkg: github.com/free5gc/nwdaf/internal/sbi/notifier
+            - pkg: github.com/free5gc/nwdaf/internal/anlf
+            - pkg: github.com/free5gc/nwdaf/internal/mtlf
+            - pkg: github.com/free5gc/nwdaf/internal/mlmodel
+          allow:
+            - github.com/free5gc/nwdaf/internal/sbi/consumer
+        internal-sbi-consumer:
+          list-mode: lax
+          files:
+            - "**/internal/sbi/consumer/*.go"
+          deny:
+            - pkg: github.com/free5gc/nwdaf/pkg/service
+            - pkg: github.com/free5gc/nwdaf/pkg/mockapp
+            - pkg: github.com/free5gc/nwdaf/internal/util
+            - pkg: github.com/free5gc/nwdaf/internal/sbi
+            - pkg: github.com/free5gc/nwdaf/internal/sbi/processor
+            - pkg: github.com/free5gc/nwdaf/internal/sbi/notifier
+            - pkg: github.com/free5gc/nwdaf/internal/backend
+            - pkg: github.com/free5gc/nwdaf/internal/anlf
+            - pkg: github.com/free5gc/nwdaf/internal/mtlf
+            - pkg: github.com/free5gc/nwdaf/internal/mlmodel
+        internal-backend:
+          list-mode: lax
+          files:
+            - "**/internal/backend/*.go"
+          deny:
+            - pkg: github.com/free5gc/nwdaf/pkg/service
+            - pkg: github.com/free5gc/nwdaf/pkg/mockapp
+            - pkg: github.com/free5gc/nwdaf/internal/sbi
+            - pkg: github.com/free5gc/nwdaf/internal/sbi/processor
+            - pkg: github.com/free5gc/nwdaf/internal/sbi/notifier
+            - pkg: github.com/free5gc/nwdaf/internal/anlf
+            - pkg: github.com/free5gc/nwdaf/internal/mtlf
+            - pkg: github.com/free5gc/nwdaf/internal/mlmodel
+          allow:
+            - github.com/free5gc/nwdaf/internal/sbi/consumer
+    dupl:
+      threshold: 150
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: ^http\.(Client|DefaultClient|NewRequest.*|Get|Post)$
+          msg: outbound HTTP belongs in internal/sbi/consumer or internal/backend
+    funlen:
+      lines: 80
+      statements: 50
+    gocyclo:
+      min-complexity: 15
     errcheck:
       check-type-assertions: false
       check-blank: true
@@ -134,7 +346,245 @@ linters:
       - third_party$
       - builtin$
       - examples$
+    # Exception entries (code-structure.md, "Exception Entries"): path, function
+    # or rule, and a reason that names the slice that removes the entry. "none"
+    # means no scheduled slice removes it. Delete an entry when its code is
+    # fixed or deleted. Line-count exceptions are in structure-check.json.
+    rules:
+      # Permanent: outbound HTTP is allowed in these two packages (Go Transport).
+      - path: ^internal/(sbi/consumer|backend)/
+        linters: [forbidigo]
+      # depguard: package dependencies.
+      # none: internal/logger is the one package that wraps logrus.
+      - path: ^internal/logger/logger\.go$
+        linters: [depguard]
+        text: logrus
+      # none: sets the HTTP/2 error log level with a logrus constant.
+      - path: ^internal/sbi/server\.go$
+        linters: [depguard]
+        text: logrus
+      # none: parses the configured log level with logrus.
+      - path: ^pkg/service/init\.go$
+        linters: [depguard]
+        text: logrus
+      # none: cmd reads the log level and log file through internal/logger.
+      - path: ^cmd/main\.go$
+        linters: [depguard]
+        text: internal/logger
+      # G2: the route table in internal/context holds backend.SelectedTarget (O-11).
+      - path: ^internal/context/ml_model_routes\.go$
+        linters: [depguard]
+        text: internal/backend
+      # G1: the configuration type uses compat/nrf types (O-11).
+      - path: ^pkg/factory/config\.go$
+        linters: [depguard]
+        text: internal/compat/nrf
+      # G2: handlers take backend.StandardResponse; the processor returns raw responses.
+      - path: ^internal/sbi/[^/]+\.go$
+        linters: [depguard]
+        text: internal/backend
+      # G1: tests use pkg/mockapp; the generated mock moves into pkg/app.
+      - path: ^internal/sbi/[^/]+_test\.go$
+        linters: [depguard]
+        text: pkg/mockapp
+      # G3: consumer uses backend.StandardResponse and header constants; backend moves above consumer.
+      - path: ^internal/sbi/consumer/[^/]+\.go$
+        linters: [depguard]
+        text: internal/backend
+      # forbidigo: HTTP client outside the transport packages.
+      # G3: the processor keeps its own http.Client for peer calls; they move into consumer.
+      - path: ^internal/sbi/processor/(processor\.go|ml_model_training_test\.go)$
+        linters: [forbidigo]
+      # funlen, gocyclo, dupl.
+      # G3: internal/anlf is deleted as a whole (per-role server and its own HTTP client).
+      - path: ^internal/anlf/
+        linters: [depguard, forbidigo, funlen, gocyclo]
+      # G3: internal/mtlf is deleted as a whole (per-role server and its own HTTP client).
+      - path: ^internal/mtlf/
+        linters: [depguard, forbidigo, funlen, gocyclo]
+      # G3: internal/sbi/notifier is deleted as a whole (notifications are sent from consumer).
+      - path: ^internal/sbi/notifier/
+        linters: [forbidigo, gocyclo]
+      # G3: over 80 lines or 50 statements; backend-facing requests are rewritten.
+      - path: ^internal/backend/nrf_discovery\.go$
+        linters: [funlen]
+        text: 'Function ''(ParseNFDiscoveryQuery)'' '
+      # G3: complexity over 15; backend-facing requests are rewritten.
+      - path: ^internal/backend/nrf_discovery\.go$
+        linters: [gocyclo]
+        text: 'of func `(\(\*?\w+\)\.)?(ParseNFDiscoveryQuery|validateCombination|validateMLAnalyticsInfo)`'
+      # G3: over 80 lines or 50 statements; backend-facing requests are rewritten.
+      - path: ^internal/backend/standard_http\.go$
+        linters: [funlen]
+        text: 'Function ''(ExecuteStandardRequest)'' '
+      # G3: complexity over 15; backend-facing requests are rewritten.
+      - path: ^internal/backend/standard_http\.go$
+        linters: [gocyclo]
+        text: 'of func `(\(\*?\w+\)\.)?(ExecuteStandardRequest)`'
+      # G4: complexity over 15; replaced by single-message checks.
+      - path: ^internal/compat/mlmodel/models\.go$
+        linters: [gocyclo]
+        text: 'of func `(\(\*?\w+\)\.)?(validateMLModelMonitorNotification)`'
+      # G4: over 80 lines or 50 statements; replaced by single-message checks.
+      - path: ^internal/compat/mlmodeltraining/candidate_validation\.go$
+        linters: [funlen]
+        text: 'Function ''(validateRawNodeContracts)'' '
+      # G4: complexity over 15; replaced by single-message checks.
+      - path: ^internal/compat/mlmodeltraining/candidate_validation\.go$
+        linters: [gocyclo]
+        text: 'of func `(\(\*?\w+\)\.)?(validatePolicy|validateRawNodeContracts|validateTopologyReportNode)`'
+      # G4: complexity over 15; replaced by single-message checks.
+      - path: ^internal/compat/mlmodeltraining/validation\.go$
+        linters: [gocyclo]
+        text: 'of func `(\(\*?\w+\)\.)?(ValidateFLSubscription|validateNotificationShape|validateSubscriptionShape)`'
+      # none: complexity over 15; NRF profile builder; no scheduled slice rewrites it.
+      - path: ^internal/context/context\.go$
+        linters: [gocyclo]
+        text: 'of func `(\(\*?\w+\)\.)?(ConfigureNFManagement)`'
+      # none: over 80 lines or 50 statements; NRF profile builder; no scheduled slice rewrites it.
+      - path: ^internal/context/nrf_profile_test\.go$
+        linters: [funlen]
+        text: 'Function ''(TestConfigureNFManagementBuildsTruthfulPhaseZeroProfile)'' '
+      # none: complexity over 15; NRF profile builder; no scheduled slice rewrites it.
+      - path: ^internal/context/nrf_profile_test\.go$
+        linters: [gocyclo]
+        text: 'of func `(\(\*?\w+\)\.)?(TestConfigureNFManagementBuildsTruthfulPhaseZeroProfile)`'
+      # G3: complexity over 15; consumer is rewritten as the single outbound transport.
+      - path: ^internal/sbi/consumer/adrf_service\.go$
+        linters: [gocyclo]
+        text: 'of func `(\(\*?\w+\)\.)?(ExecuteStandardStorageRequest|executeStandardAdrfRequest)`'
+      # G3: duplicated handler bodies; consumer is rewritten as the single outbound transport.
+      - path: ^internal/sbi/consumer/ml_model_peer_service_test\.go$
+        linters: [dupl]
+      # G3: over 80 lines or 50 statements; consumer is rewritten as the single outbound transport.
+      - path: ^internal/sbi/consumer/nrf_service\.go$
+        linters: [funlen]
+        text: 'Function ''(DiscoverNFInstances)'' '
+      # G3: complexity over 15; consumer is rewritten as the single outbound transport.
+      - path: ^internal/sbi/consumer/nrf_service\.go$
+        linters: [gocyclo]
+        text: 'of func `(\(\*?\w+\)\.)?(DiscoverNFInstances|RegisterNFInstance|ValidateCachedSelectedTarget|registerNFProfile)`'
+      # G3: complexity over 15; consumer is rewritten as the single outbound transport.
+      - path: ^internal/sbi/consumer/nrf_service_test\.go$
+        linters: [gocyclo]
+        text: 'of func `(\(\*?\w+\)\.)?(TestDeregisterNFInstanceObtainsAccessTokenWhenOAuth2Required|TestRegisterNFInstanceCreatedUsesGeneratedContract)`'
+      # G3: over 80 lines or 50 statements; consumer is rewritten as the single outbound transport.
+      - path: ^internal/sbi/consumer/smf_standard_proxy\.go$
+        linters: [funlen]
+        text: 'Function ''(CreateSmfEventExposure|executeRoutedSmfRequest)'' '
+      # G3: complexity over 15; consumer is rewritten as the single outbound transport.
+      - path: ^internal/sbi/consumer/smf_standard_proxy\.go$
+        linters: [gocyclo]
+        text: 'of func `(\(\*?\w+\)\.)?(CreateSmfEventExposure|executeRoutedSmfRequest)`'
+      # G3: over 80 lines or 50 statements; consumer is rewritten as the single outbound transport.
+      - path: ^internal/sbi/consumer/smf_standard_proxy_test\.go$
+        linters: [funlen]
+        text: 'Function ''(TestStandardSmfProxyDoesNotFollowRedirects|TestStandardSmfProxyPreservesBodyLocationAndCleanupOrdering)'' '
+      # G3: complexity over 15; consumer is rewritten as the single outbound transport.
+      - path: ^internal/sbi/consumer/smf_standard_proxy_test\.go$
+        linters: [gocyclo]
+        text: 'of func `(\(\*?\w+\)\.)?(TestStandardSmfProxyPreservesBodyLocationAndCleanupOrdering)`'
+      # G3: complexity over 15; consumer is rewritten as the single outbound transport.
+      - path: ^internal/sbi/consumer/udm_standard_proxy\.go$
+        linters: [gocyclo]
+        text: 'of func `(\(\*?\w+\)\.)?(executeStandardUdmGet)`'
+      # G2: over 80 lines or 50 statements; route-table handlers are replaced by role forwarding.
+      - path: ^internal/sbi/processor/ml_model\.go$
+        linters: [funlen]
+        text: 'Function ''(HandleDeleteMLModelMonitorRegistration|HandleDeleteMLModelMonitorSubscription|HandleDeleteMLModelProvision|HandleMLModelMonitorNotification|HandleMLModelProvisionNotification|HandleReplaceMLModelMonitorSubscription|HandleReplaceMLModelProvision|handleCreateMLModelMonitorRegistration|handleCreateMLModelMonitorSubscription|handleCreateMLModelProvision)'' '
+      # G2: complexity over 15; route-table handlers are replaced by role forwarding.
+      - path: ^internal/sbi/processor/ml_model\.go$
+        linters: [gocyclo]
+        text: 'of func `(\(\*?\w+\)\.)?(HandleDeleteMLModelMonitorRegistration|HandleDeleteMLModelMonitorSubscription|HandleDeleteMLModelProvision|HandleMLModelMonitorNotification|HandleMLModelProvisionNotification|HandleReplaceMLModelMonitorSubscription|HandleReplaceMLModelProvision|handleCreateMLModelMonitorSubscription|handleCreateMLModelProvision)`'
+      # G2: duplicated handler bodies; route-table handlers are replaced by role forwarding.
+      - path: ^internal/sbi/processor/ml_model\.go$
+        linters: [dupl]
+      # G1: over 80 lines or 50 statements; backend reset is deleted.
+      - path: ^internal/sbi/processor/ml_model_backend_reset\.go$
+        linters: [funlen]
+        text: 'Function ''(ResetMLModelBackendGeneration)'' '
+      # G1: complexity over 15; backend reset is deleted.
+      - path: ^internal/sbi/processor/ml_model_backend_reset\.go$
+        linters: [gocyclo]
+        text: 'of func `(\(\*?\w+\)\.)?(ResetMLModelBackendGeneration)`'
+      # G1: duplicated handler bodies; backend reset is deleted.
+      - path: ^internal/sbi/processor/ml_model_backend_reset\.go$
+        linters: [dupl]
+      # G1: over 80 lines or 50 statements; backend reset is deleted.
+      - path: ^internal/sbi/processor/ml_model_backend_reset_test\.go$
+        linters: [funlen]
+        text: 'Function ''(TestResetMTLFGenerationClearsProviderAndConsumerRelationships)'' '
+      # G1: complexity over 15; backend reset is deleted.
+      - path: ^internal/sbi/processor/ml_model_backend_reset_test\.go$
+        linters: [gocyclo]
+        text: 'of func `(\(\*?\w+\)\.)?(TestResetMTLFGenerationClearsProviderAndConsumerRelationships)`'
+      # G2: over 80 lines or 50 statements; route-table handlers are replaced by role forwarding.
+      - path: ^internal/sbi/processor/ml_model_peer\.go$
+        linters: [funlen]
+        text: 'Function ''(handleCreateRemoteMLModelMonitorSubscription|handleCreateRemoteMLModelProvision|reconcilePendingTrainingCleanup)'' '
+      # G2: complexity over 15; route-table handlers are replaced by role forwarding.
+      - path: ^internal/sbi/processor/ml_model_peer\.go$
+        linters: [gocyclo]
+        text: 'of func `(\(\*?\w+\)\.)?(reconcilePendingTrainingCleanup)`'
+      # G2: duplicated handler bodies; route-table handlers are replaced by role forwarding.
+      - path: ^internal/sbi/processor/ml_model_peer\.go$
+        linters: [dupl]
+      # G2: over 80 lines or 50 statements; route-table handlers are replaced by role forwarding.
+      - path: ^internal/sbi/processor/ml_model_test\.go$
+        linters: [funlen]
+        text: 'Function ''(TestDeleteCompletionAfterBackendResetDoesNotRecreateRouteOrConsumeTombstone|TestDeleteTreatsMissingDestinationResourceAsCompleted|TestOppositeCrossNodeMLModelDeletesDoNotHoldRouteLockAcrossPeerCall|TestRemoteMLModelProvisionUsesLocalIdentityAndRelaysCallback)'' '
+      # G2: complexity over 15; route-table handlers are replaced by role forwarding.
+      - path: ^internal/sbi/processor/ml_model_test\.go$
+        linters: [gocyclo]
+        text: 'of func `(\(\*?\w+\)\.)?(TestDeleteCompletionAfterBackendResetDoesNotRecreateRouteOrConsumeTombstone|TestMLModelMonitorResourcesRouteToTheirOwners|TestMLModelProvisionBackendInitiatorAndNotificationRouting|TestMLModelProvisionRoutingPreservesUnknownFieldsAndExternalURI|TestOppositeCrossNodeMLModelDeletesDoNotHoldRouteLockAcrossPeerCall|TestRemoteMLModelProvisionUsesLocalIdentityAndRelaysCallback)`'
+      # G2: over 80 lines or 50 statements; route-table handlers are replaced by role forwarding.
+      - path: ^internal/sbi/processor/ml_model_training\.go$
+        linters: [funlen]
+        text: 'Function ''(HandleMLModelTrainingNotification|handleCreateLocalMLModelTraining|handleCreateRemoteMLModelTraining|handleDeleteMLModelTraining|handlePatchMLModelTraining|handleReplaceMLModelTraining)'' '
+      # G2: complexity over 15; route-table handlers are replaced by role forwarding.
+      - path: ^internal/sbi/processor/ml_model_training\.go$
+        linters: [gocyclo]
+        text: 'of func `(\(\*?\w+\)\.)?(HandleMLModelTrainingNotification|handleCreateLocalMLModelTraining|handleCreateRemoteMLModelTraining|handleDeleteMLModelTraining|handlePatchMLModelTraining|handleReplaceMLModelTraining)`'
+      # G2: over 80 lines or 50 statements; route-table handlers are replaced by role forwarding.
+      - path: ^internal/sbi/processor/ml_model_training_test\.go$
+        linters: [funlen]
+        text: 'Function ''(TestBackendTerminationNotificationPeerFailureReturnsAndTombstonesRoute|TestMLModelTrainingCandidatePutAcceptsAuthoritative200Representation|TestRemoteTrainingScopesSamePeerResourceIDByNF)'' '
+      # G2: complexity over 15; route-table handlers are replaced by role forwarding.
+      - path: ^internal/sbi/processor/ml_model_training_test\.go$
+        linters: [gocyclo]
+        text: 'of func `(\(\*?\w+\)\.)?(TestBackendTerminationNotificationPeerFailureReturnsAndTombstonesRoute|TestMLModelTrainingCandidatePutAcceptsAuthoritative200Representation|TestMLModelTrainingStaleCandidatePatchCannotOverwriteNewerRoute|TestMLModelTrainingUnnegotiatedCandidatePatchIsRejected|TestRemoteCandidateTrainingCreateAndNotifyUseBoundParticipant|TestRemoteTrainingScopesSamePeerResourceIDByNF)`'
+      # G1: over 80 lines or 50 statements; configuration is rewritten around per-role endpoints.
+      - path: ^pkg/factory/config\.go$
+        linters: [funlen]
+        text: 'Function ''(normalizeAndValidate|validateProfileDependencies)'' '
+      # G1: complexity over 15; configuration is rewritten around per-role endpoints.
+      - path: ^pkg/factory/config\.go$
+        linters: [gocyclo]
+        text: 'of func `(\(\*?\w+\)\.)?(applyDefaults|isValidHostValue|normalizeAndValidate|normalizeHTTPOrigin|normalizeNrfURI|validate|validateProfileDependencies)`'
+      # G1: over 80 lines or 50 statements; configuration is rewritten around per-role endpoints.
+      - path: ^pkg/factory/config_test\.go$
+        linters: [funlen]
+        text: 'Function ''(TestAnlfBackendConfigValidation|TestMtlfBackendConfigValidation|TestReadConfigValidationMatrix)'' '
+      # G1: complexity over 15; configuration is rewritten around per-role endpoints.
+      - path: ^pkg/factory/config_test\.go$
+        linters: [gocyclo]
+        text: 'of func `(\(\*?\w+\)\.)?(TestReadConfigValidationMatrix)`'
+      # G1: over 80 lines or 50 statements; service wiring is reduced to one internal server.
+      - path: ^pkg/service/init\.go$
+        linters: [funlen]
+        text: 'Function ''(NewApp)'' '
+      # G1: complexity over 15; service wiring is reduced to one internal server.
+      - path: ^pkg/service/init\.go$
+        linters: [gocyclo]
+        text: 'of func `(\(\*?\w+\)\.)?(NewApp)`'
+      # G1: complexity over 15; service wiring is reduced to one internal server.
+      - path: ^pkg/service/init_test\.go$
+        linters: [gocyclo]
+        text: 'of func `(\(\*?\w+\)\.)?(TestStartRuntimeKeepsListenersClosedUntilRegistrationRecovers|TestStartRuntimeOAuthRollbackUsesProtectedDeregistration)`'
 issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0
+  uniq-by-line: false
   new-from-rev: ""
   new: false
 severity:
