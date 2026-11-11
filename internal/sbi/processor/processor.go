@@ -53,27 +53,6 @@ type anlfMLModelBackend interface {
 	DeleteMLModelMonitorSubscription(context.Context, string) (*backend.StandardResponse, error)
 }
 
-type backendAvailability interface {
-	Usable() bool
-	Acquire() (*backend.GenerationLease, bool)
-	MarkUnavailable(string)
-	Refresh()
-	Snapshot() backend.Snapshot
-}
-
-func acquireBackend(
-	client any,
-	availability backendAvailability,
-) (*backend.GenerationLease, bool) {
-	if client == nil {
-		return nil, false
-	}
-	if availability == nil {
-		return nil, true
-	}
-	return availability.Acquire()
-}
-
 type mlModelPeerConsumer interface {
 	CreatePeerMLModelProvision(
 		context.Context,
@@ -106,18 +85,15 @@ type mlModelPeerConsumer interface {
 }
 
 type Processor struct {
-	nwdaf              NwdafApp
-	eventsBackend      eventsSubscriptionBackend
-	eventsAvailability backendAvailability
-	eventsMu           sync.Mutex
+	nwdaf         NwdafApp
+	eventsBackend eventsSubscriptionBackend
+	eventsMu      sync.Mutex
 	// mlModelMu protects only in-memory ML model route transitions. Peer,
 	// backend, and callback I/O must run after releasing it.
 	mlModelMu                sync.Mutex
 	mlModelOperationRevision uint64
 	mtlfMLModelBackend       mtlfMLModelBackend
 	anlfMLModelBackend       anlfMLModelBackend
-	mtlfAvailability         backendAvailability
-	anlfAvailability         backendAvailability
 	mlModelHTTPClient        *http.Client
 	mlModelPeerConsumer      mlModelPeerConsumer
 }
@@ -149,24 +125,18 @@ func (p *Processor) SetMLModelPeerConsumer(consumer mlModelPeerConsumer) {
 	p.mlModelPeerConsumer = consumer
 }
 
-func (p *Processor) SetEventsSubscriptionBackend(
-	backend eventsSubscriptionBackend,
-	availability backendAvailability,
+// SetAnLFBackend is called only when the AnLF role is configured.
+func (p *Processor) SetAnLFBackend(
+	eventsBackend eventsSubscriptionBackend,
+	mlModelBackend anlfMLModelBackend,
 ) {
-	p.eventsBackend = backend
-	p.eventsAvailability = availability
+	p.eventsBackend = eventsBackend
+	p.anlfMLModelBackend = mlModelBackend
 }
 
-func (p *Processor) SetMLModelBackends(
-	mtlfBackend mtlfMLModelBackend,
-	anlfBackend anlfMLModelBackend,
-	mtlfAvailability backendAvailability,
-	anlfAvailability backendAvailability,
-) {
-	p.mtlfMLModelBackend = mtlfBackend
-	p.anlfMLModelBackend = anlfBackend
-	p.mtlfAvailability = mtlfAvailability
-	p.anlfAvailability = anlfAvailability
+// SetMTLFBackend is called only when the MTLF role is configured.
+func (p *Processor) SetMTLFBackend(mlModelBackend mtlfMLModelBackend) {
+	p.mtlfMLModelBackend = mlModelBackend
 }
 
 // HandleAdrfRetrievalNotify forwards a standard ADRF callback to the MTLF backend.
@@ -174,12 +144,8 @@ func (p *Processor) HandleAdrfRetrievalNotify(
 	ctx context.Context,
 	body []byte,
 ) (*backend.StandardResponse, error) {
-	lease, admitted := acquireBackend(p.mtlfMLModelBackend, p.mtlfAvailability)
-	if !admitted {
+	if p.mtlfMLModelBackend == nil {
 		return nil, errors.New("MTLF backend is unavailable")
-	}
-	if lease != nil {
-		defer lease.Release()
 	}
 	return p.mtlfMLModelBackend.DeliverAdrfRetrievalNotification(ctx, body)
 }

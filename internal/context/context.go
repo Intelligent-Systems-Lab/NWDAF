@@ -47,7 +47,6 @@ func InitWithNFInstanceID(nfInstanceID string) {
 		mlModelMonitorServiceInstanceID:   uuid.New().String(),
 		mlModelTrainingServiceInstanceID:  uuid.New().String(),
 		analyticsRoutes:                   make(map[string]AnalyticsSubscriptionRoute),
-		analyticsTombstones:               make(map[string]struct{}),
 		smfPeerRoutes:                     make(map[string]SmfPeerResourceRoute),
 		mlModelProvisionRoutes:            make(map[string]MLModelProvisionSubscriptionRoute),
 		mlModelRegistrationRoutes:         make(map[string]MLModelMonitorRegistrationRoute),
@@ -82,7 +81,6 @@ type NWDAFContext struct {
 
 	mu                           sync.RWMutex
 	analyticsRoutes              map[string]AnalyticsSubscriptionRoute
-	analyticsTombstones          map[string]struct{}
 	smfPeerMu                    sync.RWMutex
 	smfPeerRoutes                map[string]SmfPeerResourceRoute
 	mlModelRouteMu               sync.RWMutex
@@ -183,26 +181,10 @@ func smfPeerResourceRouteKey(targetAPIBaseURI string, id string) string {
 	return targetAPIBaseURI + "\x00" + id
 }
 
-func (c *NWDAFContext) GetAllSmfPeerResourceRoutes() []*SmfPeerResourceRoute {
-	if c == nil {
-		return nil
-	}
-	c.smfPeerMu.RLock()
-	defer c.smfPeerMu.RUnlock()
-	routes := make([]*SmfPeerResourceRoute, 0, len(c.smfPeerRoutes))
-	for key := range c.smfPeerRoutes {
-		route := c.smfPeerRoutes[key]
-		route.NwdafSubscriptionIDs = append([]string(nil), route.NwdafSubscriptionIDs...)
-		routes = append(routes, &route)
-	}
-	return routes
-}
-
 type AnalyticsSubscriptionRoute struct {
 	SubscriptionID          string
 	ExternalNotificationURI string
 	AcceptedSubscription    models.NnwdafEventsSubscription
-	ProcessGeneration       string
 }
 
 func (c *NWDAFContext) AddAnalyticsSubscriptionRoute(route AnalyticsSubscriptionRoute) bool {
@@ -252,42 +234,6 @@ func (c *NWDAFContext) DeleteAnalyticsSubscriptionRoute(id string) bool {
 	}
 	delete(c.analyticsRoutes, id)
 	return true
-}
-
-func (c *NWDAFContext) TombstoneAnalyticsSubscription(id string) {
-	if c == nil || id == "" {
-		return
-	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	delete(c.analyticsRoutes, id)
-	if c.analyticsTombstones == nil {
-		c.analyticsTombstones = make(map[string]struct{})
-	}
-	c.analyticsTombstones[id] = struct{}{}
-}
-
-func (c *NWDAFContext) IsAnalyticsSubscriptionTombstoned(id string) bool {
-	if c == nil || id == "" {
-		return false
-	}
-	c.mu.RLock()
-	defer c.mu.RUnlock()
-	_, found := c.analyticsTombstones[id]
-	return found
-}
-
-func (c *NWDAFContext) GetAllAnalyticsSubscriptionRoutes() []AnalyticsSubscriptionRoute {
-	if c == nil {
-		return nil
-	}
-	c.mu.RLock()
-	defer c.mu.RUnlock()
-	routes := make([]AnalyticsSubscriptionRoute, 0, len(c.analyticsRoutes))
-	for _, route := range c.analyticsRoutes {
-		routes = append(routes, route)
-	}
-	return routes
 }
 
 type NFRegistrationState struct {

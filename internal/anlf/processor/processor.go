@@ -48,9 +48,6 @@ type Processor struct {
 	adrfStorage            adrfStorageProxy
 	udmCollection          udmCollectionProxy
 	trainingDataRelay      trainingDataDescriptorRelay
-	mtlfAvailability       interface {
-		Acquire() (*backend.GenerationLease, bool)
-	}
 }
 
 func (p *Processor) SetNFDiscoveryProxy(proxy nfDiscoveryProxy) {
@@ -69,14 +66,9 @@ func (p *Processor) SetUdmCollectionProxy(proxy udmCollectionProxy) {
 	p.udmCollection = proxy
 }
 
-func (p *Processor) SetTrainingDataDescriptorRelay(
-	relay trainingDataDescriptorRelay,
-	availability interface {
-		Acquire() (*backend.GenerationLease, bool)
-	},
-) {
+// SetTrainingDataDescriptorRelay is called only when the MTLF role is configured.
+func (p *Processor) SetTrainingDataDescriptorRelay(relay trainingDataDescriptorRelay) {
 	p.trainingDataRelay = relay
-	p.mtlfAvailability = availability
 }
 
 func NewProcessor(dispatchers ...eventsSubscriptionNotificationDispatcher) *Processor {

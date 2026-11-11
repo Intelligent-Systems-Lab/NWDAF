@@ -24,32 +24,6 @@ const (
 	testMonitorID      = "33333333-3333-4333-8333-333333333333"
 )
 
-type mlModelAvailabilityStub struct {
-	usable     bool
-	marked     int
-	refreshed  int
-	generation string
-}
-
-func (s *mlModelAvailabilityStub) Usable() bool { return s.usable }
-
-func (s *mlModelAvailabilityStub) Acquire() (*backend.GenerationLease, bool) {
-	return &backend.GenerationLease{}, s.usable
-}
-
-func (s *mlModelAvailabilityStub) MarkUnavailable(string) {
-	s.marked++
-}
-
-func (s *mlModelAvailabilityStub) Refresh() { s.refreshed++ }
-
-func (s *mlModelAvailabilityStub) Snapshot() backend.Snapshot {
-	return backend.Snapshot{
-		State:             backend.StateUsable,
-		ProcessInstanceID: s.generation,
-	}
-}
-
 type mtlfMLModelBackendStub struct {
 	provisionBody           []byte
 	registrationBody        []byte
@@ -532,8 +506,6 @@ func newMLModelProcessorTestSubject() (
 	*nwdaf_context.NWDAFContext,
 	*mtlfMLModelBackendStub,
 	*anlfMLModelBackendStub,
-	*mlModelAvailabilityStub,
-	*mlModelAvailabilityStub,
 ) {
 	ctx := setupTestContext()
 	app := &subscriptionTestApp{
@@ -550,19 +522,14 @@ func newMLModelProcessorTestSubject() (
 	}
 	mtlfBackend := &mtlfMLModelBackendStub{}
 	anlfBackend := &anlfMLModelBackendStub{}
-	mtlfAvailability := &mlModelAvailabilityStub{
-		usable: true, generation: "44444444-4444-4444-8444-444444444444",
-	}
-	anlfAvailability := &mlModelAvailabilityStub{
-		usable: true, generation: "55555555-5555-4555-8555-555555555555",
-	}
 	processor := &Processor{nwdaf: app}
-	processor.SetMLModelBackends(mtlfBackend, anlfBackend, mtlfAvailability, anlfAvailability)
-	return processor, ctx, mtlfBackend, anlfBackend, mtlfAvailability, anlfAvailability
+	processor.SetMTLFBackend(mtlfBackend)
+	processor.SetAnLFBackend(nil, anlfBackend)
+	return processor, ctx, mtlfBackend, anlfBackend
 }
 
 func TestMLModelProvisionRoutingPreservesUnknownFieldsAndExternalURI(t *testing.T) {
-	processor, ctx, mtlfBackend, _, availability, _ := newMLModelProcessorTestSubject()
+	processor, ctx, mtlfBackend, _ := newMLModelProcessorTestSubject()
 	body := []byte(`{
 		"mLEventSubscs":[{"mLEvent":"UE_COMMUNICATION","mLEventFilter":{},"futureNested":true}],
 		"notifUri":"http://consumer.example/provision",
@@ -591,9 +558,6 @@ func TestMLModelProvisionRoutingPreservesUnknownFieldsAndExternalURI(t *testing.
 		!strings.Contains(string(route.BackendRepresentation), "192.0.2.21:8091") {
 		t.Fatalf("route = %+v found=%v", route, found)
 	}
-	if availability.refreshed != 1 {
-		t.Fatalf("refresh count = %d, want 1", availability.refreshed)
-	}
 
 	replacement := []byte(`{
 		"mLEventSubscs":[{"mLEvent":"UE_COMMUNICATION","mLEventFilter":{}}],
@@ -620,10 +584,8 @@ func TestMLModelProvisionRoutingPreservesUnknownFieldsAndExternalURI(t *testing.
 }
 
 func TestMLModelProvisionBackendInitiatorAndNotificationRouting(t *testing.T) {
-	processor, ctx, mtlfBackend, anlfBackend, mtlfAvailability, anlfAvailability := newMLModelProcessorTestSubject()
+	processor, ctx, mtlfBackend, anlfBackend := newMLModelProcessorTestSubject()
 	_ = mtlfBackend
-	_ = mtlfAvailability
-	_ = anlfAvailability
 	body := []byte(`{
 		"mLEventSubscs":[{"mLEvent":"UE_COMMUNICATION","mLEventFilter":{}}],
 		"notifUri":"http://anlf.backend/standard-provision",
@@ -715,12 +677,10 @@ func TestMLModelProvisionNotificationReachesExternalURI(t *testing.T) {
 	}))
 	defer server.Close()
 
-	processor, ctx, mtlfBackend, anlfBackend, mtlfAvailability, anlfAvailability := newMLModelProcessorTestSubject()
+	processor, ctx, mtlfBackend, anlfBackend := newMLModelProcessorTestSubject()
 	_ = ctx
 	_ = mtlfBackend
 	_ = anlfBackend
-	_ = mtlfAvailability
-	_ = anlfAvailability
 	processor.SetMLModelHTTPClient(server.Client())
 	createBody := []byte(`{
 		"mLEventSubscs":[{"mLEvent":"UE_COMMUNICATION","mLEventFilter":{}}],
@@ -760,7 +720,7 @@ func TestMLModelProvisionNotificationReachesExternalURI(t *testing.T) {
 }
 
 func TestMLModelMonitorResourcesRouteToTheirOwners(t *testing.T) {
-	processor, ctx, mtlfBackend, anlfBackend, mtlfAvailability, anlfAvailability := newMLModelProcessorTestSubject()
+	processor, ctx, mtlfBackend, anlfBackend := newMLModelProcessorTestSubject()
 	registration := []byte(`{
 		"consumerId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
 		"modelId":7,
@@ -801,13 +761,10 @@ func TestMLModelMonitorResourcesRouteToTheirOwners(t *testing.T) {
 		route.PeerRoute.BackendResourceID != testMonitorID {
 		t.Fatal("monitor subscription route was not recorded")
 	}
-	if mtlfAvailability.refreshed != 1 || anlfAvailability.refreshed != 1 {
-		t.Fatalf("refresh counts: mtlf=%d anlf=%d", mtlfAvailability.refreshed, anlfAvailability.refreshed)
-	}
 }
 
 func TestMLModelMonitorBackendSubscriptionRoutesNotificationToMTLFBackend(t *testing.T) {
-	processor, ctx, mtlfBackend, anlfBackend, _, _ := newMLModelProcessorTestSubject()
+	processor, ctx, mtlfBackend, anlfBackend := newMLModelProcessorTestSubject()
 	subscription := []byte(`{
 		"modelIds":[7],
 		"notificationUri":"http://mtlf.backend/internal/v1/ml-model-monitor/notifications",
@@ -877,49 +834,39 @@ func TestMLModelBackendFailureMapping(t *testing.T) {
 	tests := []struct {
 		name       string
 		err        error
-		usable     bool
 		wantStatus int32
-		wantMarked int
 	}{
-		{name: "unavailable", usable: false, wantStatus: http.StatusServiceUnavailable},
 		{
-			name: "standard problem", usable: true, wantStatus: http.StatusBadRequest,
+			name: "standard problem", wantStatus: http.StatusBadRequest,
 			err: &backend.StandardError{StatusCode: http.StatusBadRequest, ProblemDetails: models.ProblemDetails{
 				Status: http.StatusBadRequest, Cause: "INVALID_REQUEST",
 			}},
 		},
 		{
-			name: "malformed backend success", usable: true, wantStatus: http.StatusBadGateway,
+			name: "malformed backend success", wantStatus: http.StatusBadGateway,
 			err: &backend.ContractError{Operation: "create", Detail: "missing Location"},
 		},
 		{
-			name: "transport failure", usable: true, wantStatus: http.StatusServiceUnavailable,
-			err:        &backend.TransportError{Operation: "create", Cause: errors.New("connection refused")},
-			wantMarked: 1,
+			name: "transport failure", wantStatus: http.StatusServiceUnavailable,
+			err: &backend.TransportError{Operation: "create", Cause: errors.New("connection refused")},
 		},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			processor, _, mtlfBackend, _, availability, _ := newMLModelProcessorTestSubject()
-			availability.usable = test.usable
+			processor, _, mtlfBackend, _ := newMLModelProcessorTestSubject()
 			mtlfBackend.err = test.err
 			response, problem := processor.HandleCreateMLModelProvision(context.Background(), validBody)
 			if response != nil || problem == nil || problem.Status != test.wantStatus {
 				t.Fatalf("response=%+v problem=%+v", response, problem)
-			}
-			if availability.marked != test.wantMarked {
-				t.Fatalf("MarkUnavailable calls = %d, want %d", availability.marked, test.wantMarked)
 			}
 		})
 	}
 }
 
 func TestMLModelPrivateBackendRedirectIsNotExposed(t *testing.T) {
-	processor, ctx, mtlfBackend, anlf, mtlfState, anlfState := newMLModelProcessorTestSubject()
+	processor, ctx, mtlfBackend, anlf := newMLModelProcessorTestSubject()
 	_ = ctx
 	_ = anlf
-	_ = mtlfState
-	_ = anlfState
 	body := []byte(`{
 		"mLEventSubscs":[{"mLEvent":"UE_COMMUNICATION","mLEventFilter":{}}],
 		"notifUri":"http://consumer.example/provision"
@@ -947,11 +894,9 @@ func TestMLModelPrivateBackendRedirectIsNotExposed(t *testing.T) {
 }
 
 func TestMLModelMonitorRegistrationRawRepresentationIsCopied(t *testing.T) {
-	processor, ctx, mtlfBackend, anlfBackend, mtlfAvailability, anlfAvailability := newMLModelProcessorTestSubject()
+	processor, ctx, mtlfBackend, anlfBackend := newMLModelProcessorTestSubject()
 	_ = mtlfBackend
 	_ = anlfBackend
-	_ = mtlfAvailability
-	_ = anlfAvailability
 	body := []byte(`{"consumerId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","modelId":7}`)
 	response, problem := processor.HandleCreateMLModelMonitorRegistration(context.Background(), body)
 	if problem != nil {
@@ -970,10 +915,8 @@ func TestMLModelMonitorRegistrationRawRepresentationIsCopied(t *testing.T) {
 }
 
 func TestRemoteMLModelProvisionUsesLocalIdentityAndRelaysCallback(t *testing.T) {
-	processor, ctx, mtlfBackend, anlfBackend, mtlfAvailability, anlfAvailability := newMLModelProcessorTestSubject()
+	processor, ctx, mtlfBackend, anlfBackend := newMLModelProcessorTestSubject()
 	_ = mtlfBackend
-	_ = mtlfAvailability
-	_ = anlfAvailability
 	peer := &mlModelPeerConsumerStub{}
 	processor.SetMLModelPeerConsumer(peer)
 	target := backend.SelectedTarget{
@@ -1066,7 +1009,7 @@ func TestRemoteMLModelProvisionUsesLocalIdentityAndRelaysCallback(t *testing.T) 
 }
 
 func TestSelfDiscoveredModelProvisionUsesLocalMTLFBackend(t *testing.T) {
-	processor, ctx, mtlfBackend, anlfBackend, mtlfAvailability, anlfAvailability := newMLModelProcessorTestSubject()
+	processor, ctx, mtlfBackend, anlfBackend := newMLModelProcessorTestSubject()
 	_ = anlfBackend
 	peer := &mlModelPeerConsumerStub{}
 	processor.SetMLModelPeerConsumer(peer)
@@ -1106,16 +1049,13 @@ func TestSelfDiscoveredModelProvisionUsesLocalMTLFBackend(t *testing.T) {
 	route, found := ctx.GetMLModelProvisionSubscriptionRoute(localRouteID)
 	if !found || route.Initiator != nwdaf_context.MLModelRoutePartyAnLFBackend ||
 		route.Destination != nwdaf_context.MLModelRoutePartyAnLFBackend ||
-		route.PeerRoute.SelectedTarget != nil ||
-		route.PeerRoute.ProcessGeneration != mtlfAvailability.generation ||
-		route.PeerRoute.RelatedBackend != backend.KindAnLF ||
-		route.PeerRoute.RelatedGeneration != anlfAvailability.generation {
+		route.PeerRoute.SelectedTarget != nil {
 		t.Fatalf("local provision route=%+v found=%v", route, found)
 	}
 }
 
 func TestSelfDiscoveredMonitorRegistrationUsesLocalMTLFBackend(t *testing.T) {
-	processor, ctx, mtlfBackend, anlfBackend, mtlfAvailability, anlfAvailability := newMLModelProcessorTestSubject()
+	processor, ctx, mtlfBackend, anlfBackend := newMLModelProcessorTestSubject()
 	_ = anlfBackend
 	peer := &mlModelPeerConsumerStub{}
 	processor.SetMLModelPeerConsumer(peer)
@@ -1155,21 +1095,16 @@ func TestSelfDiscoveredMonitorRegistrationUsesLocalMTLFBackend(t *testing.T) {
 	}
 	route, found := ctx.GetMLModelMonitorRegistrationRoute(localRouteID)
 	if !found || route.Initiator != nwdaf_context.MLModelRoutePartyAnLFBackend ||
-		route.PeerRoute.SelectedTarget != nil ||
-		route.PeerRoute.ProcessGeneration != mtlfAvailability.generation ||
-		route.PeerRoute.RelatedBackend != backend.KindAnLF ||
-		route.PeerRoute.RelatedGeneration != anlfAvailability.generation {
+		route.PeerRoute.SelectedTarget != nil {
 		t.Fatalf("local monitor registration route=%+v found=%v", route, found)
 	}
 }
 
 func TestRemoteMonitorSubscriptionRejectsUnknownOwner(t *testing.T) {
-	processor, ctx, mtlfBackend, anlfBackend, mtlfAvailability, anlfAvailability := newMLModelProcessorTestSubject()
+	processor, ctx, mtlfBackend, anlfBackend := newMLModelProcessorTestSubject()
 	_ = ctx
 	_ = mtlfBackend
 	_ = anlfBackend
-	_ = mtlfAvailability
-	_ = anlfAvailability
 	peer := &mlModelPeerConsumerStub{}
 	processor.SetMLModelPeerConsumer(peer)
 	target := backend.SelectedTarget{
@@ -1200,7 +1135,7 @@ func TestRemoteMonitorSubscriptionRejectsUnknownOwner(t *testing.T) {
 }
 
 func TestSelfDiscoveredMonitorSubscriptionUsesLocalAnLFBackend(t *testing.T) {
-	processor, ctx, mtlfBackend, anlfBackend, mtlfAvailability, anlfAvailability := newMLModelProcessorTestSubject()
+	processor, ctx, mtlfBackend, anlfBackend := newMLModelProcessorTestSubject()
 	_ = mtlfBackend
 	peer := &mlModelPeerConsumerStub{}
 	processor.SetMLModelPeerConsumer(peer)
@@ -1251,20 +1186,15 @@ func TestSelfDiscoveredMonitorSubscriptionUsesLocalAnLFBackend(t *testing.T) {
 	}
 	route, found := ctx.GetMLModelMonitorSubscriptionRoute(localRouteID)
 	if !found || route.OwnerRegistrationID != "registration-go" ||
-		route.PeerRoute.SelectedTarget != nil ||
-		route.PeerRoute.ProcessGeneration != anlfAvailability.generation ||
-		route.PeerRoute.RelatedBackend != backend.KindMTLF ||
-		route.PeerRoute.RelatedGeneration != mtlfAvailability.generation {
+		route.PeerRoute.SelectedTarget != nil {
 		t.Fatalf("local monitor route=%+v found=%v", route, found)
 	}
 }
 
 func TestFailedPeerCreateRetainsPendingCleanupUntilDeleteSucceeds(t *testing.T) {
-	processor, ctx, mtlfBackend, anlfBackend, mtlfAvailability, anlfAvailability := newMLModelProcessorTestSubject()
+	processor, ctx, mtlfBackend, anlfBackend := newMLModelProcessorTestSubject()
 	_ = mtlfBackend
 	_ = anlfBackend
-	_ = mtlfAvailability
-	_ = anlfAvailability
 	deleteFailure := &backend.TransportError{
 		Operation: "delete peer provision",
 		Cause:     errors.New("peer unavailable"),
@@ -1318,11 +1248,9 @@ func TestFailedPeerCreateRetainsPendingCleanupUntilDeleteSucceeds(t *testing.T) 
 }
 
 func TestPublicMonitorCallbackRejectsInboundAndPendingRoutes(t *testing.T) {
-	processor, ctx, mtlfBackend, anlfBackend, mtlfAvailability, anlfAvailability := newMLModelProcessorTestSubject()
+	processor, ctx, mtlfBackend, anlfBackend := newMLModelProcessorTestSubject()
 	_ = mtlfBackend
 	_ = anlfBackend
-	_ = mtlfAvailability
-	_ = anlfAvailability
 	report := []byte(`{
 		"notifCorrId":"corr-a",
 		"modelAccuInfos":[{"modelId":7,"deviation":0.2}]
@@ -1378,10 +1306,8 @@ func TestPublicMonitorCallbackRejectsInboundAndPendingRoutes(t *testing.T) {
 }
 
 func TestMonitorCallbackUsesCommittedRepresentationDuringReplace(t *testing.T) {
-	processor, ctx, mtlfBackend, anlfBackend, mtlfAvailability, anlfAvailability := newMLModelProcessorTestSubject()
+	processor, ctx, mtlfBackend, anlfBackend := newMLModelProcessorTestSubject()
 	_ = anlfBackend
-	_ = mtlfAvailability
-	_ = anlfAvailability
 	representation := []byte(`{
 		"modelIds":[7],
 		"notificationUri":"http://consumer.example/monitor",
@@ -1436,12 +1362,10 @@ func TestRemoteProvisionPersistsOnlyPermanentRedirectLocation(t *testing.T) {
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			processor, ctx, mtlfBackend, anlfBackend, mtlfAvailability, anlfAvailability := newMLModelProcessorTestSubject()
+			processor, ctx, mtlfBackend, anlfBackend := newMLModelProcessorTestSubject()
 			_ = ctx
 			_ = mtlfBackend
 			_ = anlfBackend
-			_ = mtlfAvailability
-			_ = anlfAvailability
 			peer := &mlModelPeerConsumerStub{}
 			processor.SetMLModelPeerConsumer(peer)
 			target := backend.SelectedTarget{
@@ -1494,10 +1418,8 @@ func TestRemoteProvisionPersistsOnlyPermanentRedirectLocation(t *testing.T) {
 }
 
 func TestRemoteMonitorSubscriptionKeepsOwnerAndIsolatesReportRoute(t *testing.T) {
-	processor, ctx, mtlfBackend, anlfBackend, mtlfAvailability, anlfAvailability := newMLModelProcessorTestSubject()
+	processor, ctx, mtlfBackend, anlfBackend := newMLModelProcessorTestSubject()
 	_ = anlfBackend
-	_ = mtlfAvailability
-	_ = anlfAvailability
 	peer := &mlModelPeerConsumerStub{}
 	processor.SetMLModelPeerConsumer(peer)
 	if !ctx.AddMLModelMonitorRegistrationRoute(
@@ -1587,12 +1509,8 @@ func TestOppositeCrossNodeMLModelDeletesDoNotHoldRouteLockAcrossPeerCall(t *test
 			nwdafContext:        ctx,
 		}
 		processor := &Processor{nwdaf: app}
-		processor.SetMLModelBackends(
-			&mtlfMLModelBackendStub{},
-			&anlfMLModelBackendStub{},
-			&mlModelAvailabilityStub{usable: true, generation: "mtlf-generation"},
-			&mlModelAvailabilityStub{usable: true, generation: "anlf-generation"},
-		)
+		processor.SetMTLFBackend(&mtlfMLModelBackendStub{})
+		processor.SetAnLFBackend(nil, &anlfMLModelBackendStub{})
 		return processor
 	}
 
@@ -1737,11 +1655,9 @@ func TestOppositeCrossNodeMLModelDeletesDoNotHoldRouteLockAcrossPeerCall(t *test
 }
 
 func TestConcurrentDeleteDoesNotDuplicatePeerRequest(t *testing.T) {
-	processor, ctx, mtlfBackend, anlfBackend, mtlfAvailability, anlfAvailability := newMLModelProcessorTestSubject()
+	processor, ctx, mtlfBackend, anlfBackend := newMLModelProcessorTestSubject()
 	_ = mtlfBackend
 	_ = anlfBackend
-	_ = mtlfAvailability
-	_ = anlfAvailability
 	started := make(chan struct{}, 1)
 	release := make(chan struct{})
 	peer := &crossNodeMLModelPeerConsumer{
@@ -1817,10 +1733,8 @@ func TestDeleteTreatsMissingDestinationResourceAsCompleted(t *testing.T) {
 	}
 
 	t.Run("provision", func(t *testing.T) {
-		processor, ctx, mtlfBackend, anlfBackend, mtlfAvailability, anlfAvailability := newMLModelProcessorTestSubject()
+		processor, ctx, mtlfBackend, anlfBackend := newMLModelProcessorTestSubject()
 		_ = anlfBackend
-		_ = mtlfAvailability
-		_ = anlfAvailability
 		mtlfBackend.err = missing()
 		ctx.AddMLModelProvisionSubscriptionRoute(nwdaf_context.MLModelProvisionSubscriptionRoute{
 			SubscriptionID: "provision",
@@ -1834,10 +1748,8 @@ func TestDeleteTreatsMissingDestinationResourceAsCompleted(t *testing.T) {
 	})
 
 	t.Run("registration", func(t *testing.T) {
-		processor, ctx, mtlfBackend, anlfBackend, mtlfAvailability, anlfAvailability := newMLModelProcessorTestSubject()
+		processor, ctx, mtlfBackend, anlfBackend := newMLModelProcessorTestSubject()
 		_ = anlfBackend
-		_ = mtlfAvailability
-		_ = anlfAvailability
 		mtlfBackend.err = missing()
 		ctx.AddMLModelMonitorRegistrationRoute(nwdaf_context.MLModelMonitorRegistrationRoute{
 			RegistrationID: "registration",
@@ -1854,10 +1766,8 @@ func TestDeleteTreatsMissingDestinationResourceAsCompleted(t *testing.T) {
 	})
 
 	t.Run("monitor", func(t *testing.T) {
-		processor, ctx, mtlfBackend, anlfBackend, mtlfAvailability, anlfAvailability := newMLModelProcessorTestSubject()
+		processor, ctx, mtlfBackend, anlfBackend := newMLModelProcessorTestSubject()
 		_ = mtlfBackend
-		_ = mtlfAvailability
-		_ = anlfAvailability
 		anlfBackend.err = missing()
 		ctx.AddMLModelMonitorSubscriptionRoute(nwdaf_context.MLModelMonitorSubscriptionRoute{
 			SubscriptionID: "monitor",
@@ -1871,10 +1781,8 @@ func TestDeleteTreatsMissingDestinationResourceAsCompleted(t *testing.T) {
 	})
 
 	t.Run("training", func(t *testing.T) {
-		processor, ctx, mtlfBackend, anlfBackend, mtlfAvailability, anlfAvailability := newMLModelProcessorTestSubject()
+		processor, ctx, mtlfBackend, anlfBackend := newMLModelProcessorTestSubject()
 		_ = anlfBackend
-		_ = mtlfAvailability
-		_ = anlfAvailability
 		mtlfBackend.trainingDeleteError = missing()
 		ctx.AddMLModelTrainingSubscriptionRoute(nwdaf_context.MLModelTrainingSubscriptionRoute{
 			SubscriptionID:    "training",
@@ -1890,112 +1798,10 @@ func TestDeleteTreatsMissingDestinationResourceAsCompleted(t *testing.T) {
 	})
 }
 
-func TestDeleteCompletionAfterBackendResetDoesNotRecreateRouteOrConsumeTombstone(t *testing.T) {
-	processor, ctx, mtlfBackend, anlfBackend, mtlfAvailability, anlfAvailability := newMLModelProcessorTestSubject()
-	_ = mtlfBackend
-	_ = anlfBackend
-	_ = mtlfAvailability
-	started := make(chan struct{}, 2)
-	release := make(chan struct{})
-	peer := &crossNodeMLModelPeerConsumer{
-		mlModelPeerConsumerStub: &mlModelPeerConsumerStub{},
-		deleteProvision: func(
-			_ context.Context,
-			_ string,
-		) (*backend.StandardResponse, error) {
-			started <- struct{}{}
-			<-release
-			return noContentMLModelResponse(), nil
-		},
-	}
-	processor.SetMLModelPeerConsumer(peer)
-	if !ctx.AddMLModelProvisionSubscriptionRoute(
-		nwdaf_context.MLModelProvisionSubscriptionRoute{
-			SubscriptionID: "provision",
-			PeerRoute: nwdaf_context.MLModelPeerRoute{
-				Direction:         nwdaf_context.MLModelRouteDirectionOutbound,
-				SelectedTarget:    &backend.SelectedTarget{NFInstanceID: "peer"},
-				PeerLocation:      "http://peer.example/provision",
-				LifecycleState:    nwdaf_context.MLModelRouteActive,
-				ProcessGeneration: anlfAvailability.generation,
-			},
-		},
-	) {
-		t.Fatal("could not seed provision route")
-	}
-
-	deleteDone := make(chan struct {
-		response *backend.StandardResponse
-		problem  *models.ProblemDetails
-	}, 1)
-	go func() {
-		response, problem := processor.HandleDeleteMLModelProvision(t.Context(), "provision")
-		deleteDone <- struct {
-			response *backend.StandardResponse
-			problem  *models.ProblemDetails
-		}{response: response, problem: problem}
-	}()
-	select {
-	case <-started:
-	case <-time.After(time.Second):
-		t.Fatal("peer DELETE did not start")
-	}
-
-	resetDone := make(chan struct{})
-	go func() {
-		processor.ResetMLModelBackendGeneration(
-			t.Context(),
-			backend.KindAnLF,
-			anlfAvailability.generation,
-		)
-		close(resetDone)
-	}()
-	select {
-	case <-started:
-	case <-time.After(time.Second):
-		t.Fatal("backend reset cleanup did not start")
-	}
-	close(release)
-
-	select {
-	case got := <-deleteDone:
-		if got.problem != nil || got.response == nil ||
-			got.response.StatusCode != http.StatusNoContent {
-			t.Fatalf("stale delete response=%+v problem=%+v", got.response, got.problem)
-		}
-	case <-time.After(time.Second):
-		t.Fatal("stale delete completion did not finish")
-	}
-	select {
-	case <-resetDone:
-	case <-time.After(time.Second):
-		t.Fatal("backend reset did not finish")
-	}
-	if _, found := ctx.GetMLModelProvisionSubscriptionRoute("provision"); found {
-		t.Fatal("stale completion recreated a reset route")
-	}
-	if _, found := ctx.GetMLModelDeletionRecord(
-		nwdaf_context.MLModelResourceProvisionSubscription,
-		"provision",
-	); !found {
-		t.Fatal("stale completion consumed the late-delete tombstone")
-	}
-	response, problem := processor.HandleDeleteMLModelProvision(t.Context(), "provision")
-	if problem != nil || response == nil || response.StatusCode != http.StatusNoContent {
-		t.Fatalf("late delete response=%+v problem=%+v", response, problem)
-	}
-	response, problem = processor.HandleDeleteMLModelProvision(t.Context(), "provision")
-	if response != nil || problem == nil || problem.Status != http.StatusNotFound {
-		t.Fatalf("second late delete response=%+v problem=%+v", response, problem)
-	}
-}
-
 func TestPendingCleanupAllowsOnlyOneInFlightPeerDelete(t *testing.T) {
-	processor, ctx, mtlfBackend, anlfBackend, mtlfAvailability, anlfAvailability := newMLModelProcessorTestSubject()
+	processor, ctx, mtlfBackend, anlfBackend := newMLModelProcessorTestSubject()
 	_ = mtlfBackend
 	_ = anlfBackend
-	_ = mtlfAvailability
-	_ = anlfAvailability
 	started := make(chan struct{}, 2)
 	release := make(chan struct{})
 	processor.SetMLModelPeerConsumer(&crossNodeMLModelPeerConsumer{
@@ -2052,11 +1858,9 @@ func TestPendingCleanupAllowsOnlyOneInFlightPeerDelete(t *testing.T) {
 }
 
 func TestStaleDeleteCompletionCannotRemoveNewerRouteWithSameID(t *testing.T) {
-	processor, ctx, mtlfBackend, anlfBackend, mtlfAvailability, anlfAvailability := newMLModelProcessorTestSubject()
+	processor, ctx, mtlfBackend, anlfBackend := newMLModelProcessorTestSubject()
 	_ = mtlfBackend
 	_ = anlfBackend
-	_ = mtlfAvailability
-	_ = anlfAvailability
 	started := make(chan struct{}, 1)
 	release := make(chan struct{})
 	processor.SetMLModelPeerConsumer(&crossNodeMLModelPeerConsumer{
@@ -2131,11 +1935,9 @@ func TestStaleDeleteCompletionCannotRemoveNewerRouteWithSameID(t *testing.T) {
 }
 
 func TestTransientDeleteFailureRestoresActiveRoute(t *testing.T) {
-	processor, ctx, mtlfBackend, anlfBackend, mtlfAvailability, anlfAvailability := newMLModelProcessorTestSubject()
+	processor, ctx, mtlfBackend, anlfBackend := newMLModelProcessorTestSubject()
 	_ = mtlfBackend
 	_ = anlfBackend
-	_ = mtlfAvailability
-	_ = anlfAvailability
 	processor.SetMLModelPeerConsumer(&crossNodeMLModelPeerConsumer{
 		mlModelPeerConsumerStub: &mlModelPeerConsumerStub{},
 		deleteProvision: func(
@@ -2172,10 +1974,8 @@ func TestTransientDeleteFailureRestoresActiveRoute(t *testing.T) {
 }
 
 func TestTrainingReplacePeerNotFoundRestoresCommittedRoute(t *testing.T) {
-	processor, ctx, mtlfBackend, anlfBackend, mtlfAvailability, anlfAvailability := newMLModelProcessorTestSubject()
+	processor, ctx, mtlfBackend, anlfBackend := newMLModelProcessorTestSubject()
 	_ = anlfBackend
-	_ = mtlfAvailability
-	_ = anlfAvailability
 	body := []byte(`{
 		"mLEventSubscs":[{
 			"mLEvent":"UE_COMMUNICATION",
@@ -2232,11 +2032,9 @@ func TestTrainingReplacePeerNotFoundRestoresCommittedRoute(t *testing.T) {
 }
 
 func TestPendingCleanupRetainsRouteOnMalformedSuccess(t *testing.T) {
-	processor, ctx, mtlfBackend, anlfBackend, mtlfAvailability, anlfAvailability := newMLModelProcessorTestSubject()
+	processor, ctx, mtlfBackend, anlfBackend := newMLModelProcessorTestSubject()
 	_ = mtlfBackend
 	_ = anlfBackend
-	_ = mtlfAvailability
-	_ = anlfAvailability
 	processor.SetMLModelPeerConsumer(&crossNodeMLModelPeerConsumer{
 		mlModelPeerConsumerStub: &mlModelPeerConsumerStub{},
 		deleteProvision: func(

@@ -23,14 +23,8 @@ const (
 	SelectionSourceConfigured       = "CONFIGURED"
 )
 
-type HealthResponse struct {
-	Status            string `json:"status"`
-	ProcessInstanceID string `json:"processInstanceId"`
-}
-
 type NwdafContextResponse struct {
 	NFInstanceID            string                  `json:"nfInstanceId"`
-	ProcessInstanceID       string                  `json:"processInstanceId"`
 	APIRoot                 string                  `json:"apiRoot"`
 	InternalAPIRoot         string                  `json:"internalApiRoot"`
 	MLAnalyticsCapabilities []MLAnalyticsCapability `json:"mlAnalyticsCapabilities,omitempty"`

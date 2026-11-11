@@ -39,7 +39,7 @@ func TestBackendTerminationNotificationWaitsForConsumerDelete(t *testing.T) {
 	}))
 	defer callback.Close()
 
-	processor, ctx, mtlfBackend, _, availability, _ := newMLModelProcessorTestSubject()
+	processor, ctx, mtlfBackend, _ := newMLModelProcessorTestSubject()
 	processor.SetMLModelHTTPClient(callback.Client())
 	route := nwdaf_context.MLModelTrainingSubscriptionRoute{
 		SubscriptionID:             "old-public-resource",
@@ -49,9 +49,8 @@ func TestBackendTerminationNotificationWaitsForConsumerDelete(t *testing.T) {
 		Destination:                nwdaf_context.MLModelRoutePartyExternal,
 		DestinationNotificationURI: callback.URL,
 		PeerRoute: nwdaf_context.MLModelPeerRoute{
-			Direction:         nwdaf_context.MLModelRouteDirectionInbound,
-			LifecycleState:    nwdaf_context.MLModelRouteActive,
-			ProcessGeneration: availability.generation,
+			Direction:      nwdaf_context.MLModelRouteDirectionInbound,
+			LifecycleState: nwdaf_context.MLModelRouteActive,
 		},
 	}
 	if !ctx.AddMLModelTrainingSubscriptionRoute(route) {
@@ -108,7 +107,7 @@ func TestBackendTerminationNotificationPeerFailureReturnsAndTombstonesRoute(t *t
 	}))
 	defer callback.Close()
 
-	processor, ctx, mtlfBackend, _, availability, _ := newMLModelProcessorTestSubject()
+	processor, ctx, mtlfBackend, _ := newMLModelProcessorTestSubject()
 	processor.SetMLModelHTTPClient(callback.Client())
 	route := nwdaf_context.MLModelTrainingSubscriptionRoute{
 		SubscriptionID:             "old-public-resource",
@@ -118,9 +117,8 @@ func TestBackendTerminationNotificationPeerFailureReturnsAndTombstonesRoute(t *t
 		Destination:                nwdaf_context.MLModelRoutePartyExternal,
 		DestinationNotificationURI: callback.URL,
 		PeerRoute: nwdaf_context.MLModelPeerRoute{
-			Direction:         nwdaf_context.MLModelRouteDirectionInbound,
-			LifecycleState:    nwdaf_context.MLModelRouteActive,
-			ProcessGeneration: availability.generation,
+			Direction:      nwdaf_context.MLModelRouteDirectionInbound,
+			LifecycleState: nwdaf_context.MLModelRouteActive,
 		},
 	}
 	if !ctx.AddMLModelTrainingSubscriptionRoute(route) {
@@ -178,7 +176,7 @@ func TestBackendTerminationNotificationPeerFailureReturnsAndTombstonesRoute(t *t
 }
 
 func TestBackendTerminationNotificationTransportFailureTombstonesRoute(t *testing.T) {
-	processor, ctx, mtlfBackend, _, availability, _ := newMLModelProcessorTestSubject()
+	processor, ctx, mtlfBackend, _ := newMLModelProcessorTestSubject()
 	processor.SetMLModelHTTPClient(&http.Client{Transport: mlModelTrainingRoundTripper(
 		func(*http.Request) (*http.Response, error) {
 			return nil, errors.New("peer is unreachable")
@@ -192,9 +190,8 @@ func TestBackendTerminationNotificationTransportFailureTombstonesRoute(t *testin
 		Destination:                nwdaf_context.MLModelRoutePartyExternal,
 		DestinationNotificationURI: "http://old-branch.example/notification",
 		PeerRoute: nwdaf_context.MLModelPeerRoute{
-			Direction:         nwdaf_context.MLModelRouteDirectionInbound,
-			LifecycleState:    nwdaf_context.MLModelRouteActive,
-			ProcessGeneration: availability.generation,
+			Direction:      nwdaf_context.MLModelRouteDirectionInbound,
+			LifecycleState: nwdaf_context.MLModelRouteActive,
 		},
 	}
 	if !ctx.AddMLModelTrainingSubscriptionRoute(route) {
@@ -226,7 +223,7 @@ func TestBackendTerminationNotificationTransportFailureTombstonesRoute(t *testin
 }
 
 func TestTerminationGraceCleanupDeletesBackendResource(t *testing.T) {
-	processor, ctx, mtlfBackend, _, availability, _ := newMLModelProcessorTestSubject()
+	processor, ctx, mtlfBackend, _ := newMLModelProcessorTestSubject()
 	now := time.Date(2026, 9, 8, 12, 0, 0, 0, time.UTC)
 	route := nwdaf_context.MLModelTrainingSubscriptionRoute{
 		SubscriptionID:            "old-public-resource",
@@ -235,10 +232,9 @@ func TestTerminationGraceCleanupDeletesBackendResource(t *testing.T) {
 		MLCorrelationID:           "hierarchy-procedure",
 		Destination:               nwdaf_context.MLModelRoutePartyExternal,
 		PeerRoute: nwdaf_context.MLModelPeerRoute{
-			Direction:         nwdaf_context.MLModelRouteDirectionInbound,
-			LifecycleState:    nwdaf_context.MLModelRouteLifecycle("TERMINATING"),
-			ProcessGeneration: availability.generation,
-			NextCleanupAt:     now.Add(-time.Second),
+			Direction:      nwdaf_context.MLModelRouteDirectionInbound,
+			LifecycleState: nwdaf_context.MLModelRouteLifecycle("TERMINATING"),
+			NextCleanupAt:  now.Add(-time.Second),
 		},
 	}
 	if !ctx.AddMLModelTrainingSubscriptionRoute(route) {
@@ -287,10 +283,8 @@ func candidateTrainingBody(receiverID string) []byte {
 }
 
 func TestMLModelTrainingCreateReturnsPublicRouteAndInternalizesCallback(t *testing.T) {
-	processor, ctx, mtlfBackend, anlfBackend, peerConsumer, availability := newMLModelProcessorTestSubject()
+	processor, ctx, mtlfBackend, anlfBackend := newMLModelProcessorTestSubject()
 	_ = anlfBackend
-	_ = peerConsumer
-	_ = availability
 	body := []byte(`{
 		"mLEventSubscs":[{
 			"mLEvent":"UE_COMMUNICATION",
@@ -351,12 +345,10 @@ func TestMLModelTrainingNotificationContractIsAppliedBeforeRelay(t *testing.T) {
 	}))
 	defer callback.Close()
 
-	processor, ctx, mtlfBackend, anlfBackend, peerConsumer, availability := newMLModelProcessorTestSubject()
+	processor, ctx, mtlfBackend, anlfBackend := newMLModelProcessorTestSubject()
 	_ = ctx
 	_ = mtlfBackend
 	_ = anlfBackend
-	_ = peerConsumer
-	_ = availability
 	processor.SetMLModelHTTPClient(callback.Client())
 	body := []byte(`{
 		"mLEventSubscs":[{
@@ -412,10 +404,8 @@ func TestMLModelTrainingNotificationContractIsAppliedBeforeRelay(t *testing.T) {
 }
 
 func TestMLModelTrainingPatchForwardsDestinationRepresentation(t *testing.T) {
-	processor, ctx, mtlfBackend, anlfBackend, peerConsumer, availability := newMLModelProcessorTestSubject()
+	processor, ctx, mtlfBackend, anlfBackend := newMLModelProcessorTestSubject()
 	_ = anlfBackend
-	_ = peerConsumer
-	_ = availability
 	createBody := []byte(`{
 		"mLEventSubscs":[{
 			"mLEvent":"UE_COMMUNICATION",
@@ -504,10 +494,8 @@ func TestMLModelTrainingRequirementsProblemIdentifiesInvalidParameters(t *testin
 }
 
 func TestMLModelTrainingCandidateCreatePreservesContractAndFeatureState(t *testing.T) {
-	processor, ctx, mtlfBackend, anlfBackend, peerConsumer, availability := newMLModelProcessorTestSubject()
+	processor, ctx, mtlfBackend, anlfBackend := newMLModelProcessorTestSubject()
 	_ = anlfBackend
-	_ = peerConsumer
-	_ = availability
 	body := candidateTrainingBody(ctx.NfId)
 
 	response, problem := processor.HandleCreateMLModelTraining(context.Background(), body)
@@ -530,10 +518,8 @@ func TestMLModelTrainingCandidateCreatePreservesContractAndFeatureState(t *testi
 }
 
 func TestMLModelTrainingCandidateCreateForwardsButDoesNotPersistOperation(t *testing.T) {
-	processor, ctx, mtlfBackend, anlfBackend, peerConsumer, availability := newMLModelProcessorTestSubject()
+	processor, ctx, mtlfBackend, anlfBackend := newMLModelProcessorTestSubject()
 	_ = anlfBackend
-	_ = peerConsumer
-	_ = availability
 	requestBody := bytes.Replace(
 		candidateTrainingBody(ctx.NfId),
 		[]byte(`"mLPreFlag":true,`),
@@ -584,10 +570,8 @@ func TestMLModelTrainingCreateRejectsMissingOrInvalidLocation(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			processor, ctx, mtlfBackend, anlfBackend, peerConsumer, availability := newMLModelProcessorTestSubject()
+			processor, ctx, mtlfBackend, anlfBackend := newMLModelProcessorTestSubject()
 			_ = anlfBackend
-			_ = peerConsumer
-			_ = availability
 			receiverID := ctx.NfId
 			var target *backend.SelectedTarget
 			if test.remote {
@@ -630,11 +614,9 @@ func TestMLModelTrainingCreateRejectsMissingOrInvalidLocation(t *testing.T) {
 }
 
 func TestMLModelTrainingCandidateReceiverMismatchIsBadRequest(t *testing.T) {
-	processor, ctx, mtlfBackend, anlfBackend, peerConsumer, availability := newMLModelProcessorTestSubject()
+	processor, ctx, mtlfBackend, anlfBackend := newMLModelProcessorTestSubject()
 	_ = ctx
 	_ = anlfBackend
-	_ = peerConsumer
-	_ = availability
 	body := candidateTrainingBody("10000000-0000-4000-8000-000000000099")
 
 	response, problem := processor.HandleCreateMLModelTraining(context.Background(), body)
@@ -649,11 +631,9 @@ func TestMLModelTrainingCandidateReceiverMismatchIsBadRequest(t *testing.T) {
 }
 
 func TestMLModelTrainingCandidateParseErrorKeepsStructuredPath(t *testing.T) {
-	processor, ctx, mtlfBackend, anlfBackend, peerConsumer, availability := newMLModelProcessorTestSubject()
+	processor, ctx, mtlfBackend, anlfBackend := newMLModelProcessorTestSubject()
 	_ = mtlfBackend
 	_ = anlfBackend
-	_ = peerConsumer
-	_ = availability
 	body := bytes.Replace(
 		candidateTrainingBody(ctx.NfId),
 		[]byte(`"children":[{`),
@@ -670,10 +650,8 @@ func TestMLModelTrainingCandidateParseErrorKeepsStructuredPath(t *testing.T) {
 }
 
 func TestMLModelTrainingCandidateRejectsMalformedSupportedFeaturesBeforeDestination(t *testing.T) {
-	processor, ctx, mtlfBackend, anlfBackend, peerConsumer, availability := newMLModelProcessorTestSubject()
+	processor, ctx, mtlfBackend, anlfBackend := newMLModelProcessorTestSubject()
 	_ = anlfBackend
-	_ = peerConsumer
-	_ = availability
 	body := bytes.Replace(
 		candidateTrainingBody(ctx.NfId), []byte(`"suppFeats":"4"`), []byte(`"suppFeats":"G"`), 1,
 	)
@@ -688,10 +666,8 @@ func TestMLModelTrainingCandidateRejectsMalformedSupportedFeaturesBeforeDestinat
 }
 
 func TestMLModelTrainingUnnegotiatedCandidatePatchIsRejected(t *testing.T) {
-	processor, ctx, mtlfBackend, anlfBackend, peerConsumer, availability := newMLModelProcessorTestSubject()
+	processor, ctx, mtlfBackend, anlfBackend := newMLModelProcessorTestSubject()
 	_ = anlfBackend
-	_ = peerConsumer
-	_ = availability
 	body := candidateTrainingBody(ctx.NfId)
 	var accepted map[string]any
 	if err := json.Unmarshal(body, &accepted); err != nil {
@@ -758,10 +734,8 @@ func TestMLModelTrainingUnnegotiatedCandidatePatchIsRejected(t *testing.T) {
 }
 
 func TestMLModelTrainingCandidatePatchMergesAndDoesNotPersistOperations(t *testing.T) {
-	processor, ctx, mtlfBackend, anlfBackend, peerConsumer, availability := newMLModelProcessorTestSubject()
+	processor, ctx, mtlfBackend, anlfBackend := newMLModelProcessorTestSubject()
 	_ = anlfBackend
-	_ = peerConsumer
-	_ = availability
 	if _, problem := processor.HandleCreateMLModelTraining(
 		context.Background(), candidateTrainingBody(ctx.NfId),
 	); problem != nil {
@@ -795,10 +769,8 @@ func TestMLModelTrainingCandidatePatchMergesAndDoesNotPersistOperations(t *testi
 }
 
 func TestMLModelTrainingCandidatePatchAcceptsAuthoritative200Representation(t *testing.T) {
-	processor, ctx, mtlfBackend, anlfBackend, peerConsumer, availability := newMLModelProcessorTestSubject()
+	processor, ctx, mtlfBackend, anlfBackend := newMLModelProcessorTestSubject()
 	_ = anlfBackend
-	_ = peerConsumer
-	_ = availability
 	if _, problem := processor.HandleCreateMLModelTraining(
 		context.Background(), candidateTrainingBody(ctx.NfId),
 	); problem != nil {
@@ -841,10 +813,8 @@ func TestMLModelTrainingCandidatePatchAcceptsAuthoritative200Representation(t *t
 }
 
 func TestMLModelTrainingCandidateMutationResponseUsesEffectiveRound(t *testing.T) {
-	processor, ctx, mtlfBackend, anlfBackend, peerConsumer, availability := newMLModelProcessorTestSubject()
+	processor, ctx, mtlfBackend, anlfBackend := newMLModelProcessorTestSubject()
 	_ = anlfBackend
-	_ = peerConsumer
-	_ = availability
 	var create map[string]any
 	if err := json.Unmarshal(candidateTrainingBody(ctx.NfId), &create); err != nil {
 		t.Fatal(err)
@@ -899,11 +869,9 @@ func TestMLModelTrainingCandidateMutationResponseUsesEffectiveRound(t *testing.T
 }
 
 func TestMLModelTrainingCandidatePutIsFullReplacement(t *testing.T) {
-	processor, ctx, mtlfBackend, anlfBackend, peerConsumer, availability := newMLModelProcessorTestSubject()
+	processor, ctx, mtlfBackend, anlfBackend := newMLModelProcessorTestSubject()
 	_ = mtlfBackend
 	_ = anlfBackend
-	_ = peerConsumer
-	_ = availability
 	body := candidateTrainingBody(ctx.NfId)
 	if _, problem := processor.HandleCreateMLModelTraining(context.Background(), body); problem != nil {
 		t.Fatalf("create problem = %+v", problem)
@@ -937,10 +905,8 @@ func TestMLModelTrainingCandidatePutIsFullReplacement(t *testing.T) {
 }
 
 func TestMLModelTrainingCandidatePutForwardsButDoesNotPersistOperation(t *testing.T) {
-	processor, ctx, mtlfBackend, anlfBackend, peerConsumer, availability := newMLModelProcessorTestSubject()
+	processor, ctx, mtlfBackend, anlfBackend := newMLModelProcessorTestSubject()
 	_ = anlfBackend
-	_ = peerConsumer
-	_ = availability
 	body := candidateTrainingBody(ctx.NfId)
 	if _, problem := processor.HandleCreateMLModelTraining(context.Background(), body); problem != nil {
 		t.Fatalf("create problem = %+v", problem)
@@ -980,10 +946,8 @@ func TestMLModelTrainingCandidatePutAcceptsAuthoritative200Representation(t *tes
 			name = "remote"
 		}
 		t.Run(name, func(t *testing.T) {
-			processor, ctx, mtlfBackend, anlfBackend, mtlfAvailability, anlfAvailability := newMLModelProcessorTestSubject()
+			processor, ctx, mtlfBackend, anlfBackend := newMLModelProcessorTestSubject()
 			_ = anlfBackend
-			_ = mtlfAvailability
-			_ = anlfAvailability
 			receiverID := ctx.NfId
 			var target *backend.SelectedTarget
 			var peer *mlModelPeerConsumerStub
@@ -1062,10 +1026,8 @@ func TestMLModelTrainingCandidatePutAcceptsAuthoritative200Representation(t *tes
 }
 
 func TestMLModelTrainingInvalidCandidateMutationResponseRollsBack(t *testing.T) {
-	processor, ctx, mtlfBackend, anlfBackend, peerConsumer, availability := newMLModelProcessorTestSubject()
+	processor, ctx, mtlfBackend, anlfBackend := newMLModelProcessorTestSubject()
 	_ = anlfBackend
-	_ = peerConsumer
-	_ = availability
 	if _, problem := processor.HandleCreateMLModelTraining(
 		context.Background(), candidateTrainingBody(ctx.NfId),
 	); problem != nil {
@@ -1102,10 +1064,8 @@ func TestMLModelTrainingInvalidCandidateMutationResponseRollsBack(t *testing.T) 
 }
 
 func TestMLModelTrainingCandidateDestinationFailureRollsBack(t *testing.T) {
-	processor, ctx, mtlfBackend, anlfBackend, peerConsumer, availability := newMLModelProcessorTestSubject()
+	processor, ctx, mtlfBackend, anlfBackend := newMLModelProcessorTestSubject()
 	_ = anlfBackend
-	_ = peerConsumer
-	_ = availability
 	if _, problem := processor.HandleCreateMLModelTraining(
 		context.Background(), candidateTrainingBody(ctx.NfId),
 	); problem != nil {
@@ -1137,10 +1097,8 @@ func TestMLModelTrainingCandidateDestinationFailureRollsBack(t *testing.T) {
 }
 
 func TestMLModelTrainingStaleCandidatePatchCannotOverwriteNewerRoute(t *testing.T) {
-	processor, ctx, mtlfBackend, anlfBackend, peerConsumer, availability := newMLModelProcessorTestSubject()
+	processor, ctx, mtlfBackend, anlfBackend := newMLModelProcessorTestSubject()
 	_ = anlfBackend
-	_ = peerConsumer
-	_ = availability
 	if _, problem := processor.HandleCreateMLModelTraining(
 		context.Background(), candidateTrainingBody(ctx.NfId),
 	); problem != nil {
@@ -1212,41 +1170,9 @@ func TestMLModelTrainingStaleCandidatePatchCannotOverwriteNewerRoute(t *testing.
 	}
 }
 
-func TestMLModelTrainingGenerationResetClearsCandidateState(t *testing.T) {
-	processor, ctx, mtlfBackend, anlfBackend, mtlfAvailability, anlfAvailability := newMLModelProcessorTestSubject()
-	_ = mtlfBackend
-	_ = anlfBackend
-	_ = anlfAvailability
-	if _, problem := processor.HandleCreateMLModelTraining(
-		context.Background(), candidateTrainingBody(ctx.NfId),
-	); problem != nil {
-		t.Fatalf("create problem = %+v", problem)
-	}
-	routes := ctx.GetAllMLModelTrainingSubscriptionRoutes()
-	if len(routes) != 1 || !routes[0].HierarchicalFLFeatureNegotiated {
-		t.Fatalf("candidate route=%+v", routes)
-	}
-
-	processor.ResetMLModelBackendGeneration(
-		context.Background(), backend.KindMTLF, mtlfAvailability.generation,
-	)
-	if _, found := ctx.GetMLModelTrainingSubscriptionRoute(routes[0].ResourceKey()); found {
-		t.Fatal("candidate route survived backend generation reset")
-	}
-	response, problem := processor.HandlePatchMLModelTraining(
-		context.Background(), routes[0].SubscriptionID,
-		[]byte(`{"flTopology":{"policy":{"minTrainNodes":1}}}`),
-	)
-	if response != nil || problem == nil || problem.Status != http.StatusNotFound {
-		t.Fatalf("late patch response=%+v problem=%+v", response, problem)
-	}
-}
-
 func TestMLModelTrainingCreateRejectsUnsupportedNegotiatedFeaturesAndCompensates(t *testing.T) {
-	processor, ctx, mtlfBackend, anlfBackend, peerConsumer, availability := newMLModelProcessorTestSubject()
+	processor, ctx, mtlfBackend, anlfBackend := newMLModelProcessorTestSubject()
 	_ = anlfBackend
-	_ = peerConsumer
-	_ = availability
 	responseBody := bytes.Replace(
 		candidateTrainingBody(ctx.NfId), []byte(`"suppFeats":"4"`), []byte(`"suppFeats":"8"`), 1,
 	)
@@ -1274,10 +1200,8 @@ func TestMLModelTrainingCreateRejectsUnsupportedNegotiatedFeaturesAndCompensates
 }
 
 func TestMLModelTrainingCreateRejectsWriteOnlyInstructionInSuccess(t *testing.T) {
-	processor, ctx, mtlfBackend, anlfBackend, peerConsumer, availability := newMLModelProcessorTestSubject()
+	processor, ctx, mtlfBackend, anlfBackend := newMLModelProcessorTestSubject()
 	_ = anlfBackend
-	_ = peerConsumer
-	_ = availability
 	responseBody := bytes.Replace(
 		candidateTrainingBody(ctx.NfId),
 		[]byte(`"mLPreFlag":true,`),
@@ -1309,10 +1233,8 @@ func TestMLModelTrainingCreateRejectsWriteOnlyInstructionInSuccess(t *testing.T)
 }
 
 func TestMLModelTrainingCreateRejectsImmediateReportFromWrongParticipant(t *testing.T) {
-	processor, ctx, mtlfBackend, anlfBackend, peerConsumer, availability := newMLModelProcessorTestSubject()
+	processor, ctx, mtlfBackend, anlfBackend := newMLModelProcessorTestSubject()
 	_ = anlfBackend
-	_ = peerConsumer
-	_ = availability
 	var response map[string]any
 	if err := json.Unmarshal(candidateTrainingBody(ctx.NfId), &response); err != nil {
 		t.Fatal(err)
@@ -1353,10 +1275,8 @@ func TestMLModelTrainingCreateRejectsImmediateReportFromWrongParticipant(t *test
 }
 
 func TestRemoteCandidateTrainingCreateAndNotifyUseBoundParticipant(t *testing.T) {
-	processor, ctx, mtlfBackend, anlfBackend, peerConsumer, availability := newMLModelProcessorTestSubject()
+	processor, ctx, mtlfBackend, anlfBackend := newMLModelProcessorTestSubject()
 	_ = anlfBackend
-	_ = peerConsumer
-	_ = availability
 	peer := &mlModelPeerConsumerStub{}
 	processor.SetMLModelPeerConsumer(peer)
 	target := backend.SelectedTarget{
@@ -1421,10 +1341,8 @@ func TestRemoteCandidateTrainingCreateAndNotifyUseBoundParticipant(t *testing.T)
 }
 
 func TestRemoteTrainingCallbackWaitsForResourceBinding(t *testing.T) {
-	processor, ctx, mtlfBackend, anlfBackend, peerConsumer, availability := newMLModelProcessorTestSubject()
+	processor, ctx, mtlfBackend, anlfBackend := newMLModelProcessorTestSubject()
 	_ = anlfBackend
-	_ = peerConsumer
-	_ = availability
 	target := backend.SelectedTarget{
 		NFInstanceID: "10000000-0000-4000-8000-000000000099",
 		APIRoot:      "http://peer.example",
@@ -1466,10 +1384,8 @@ func TestRemoteTrainingCallbackWaitsForResourceBinding(t *testing.T) {
 }
 
 func TestRemoteTrainingScopesSamePeerResourceIDByNF(t *testing.T) {
-	processor, ctx, mtlfBackend, anlfBackend, peerConsumer, availability := newMLModelProcessorTestSubject()
+	processor, ctx, mtlfBackend, anlfBackend := newMLModelProcessorTestSubject()
 	_ = anlfBackend
-	_ = peerConsumer
-	_ = availability
 	const resourceID = "shared resource"
 	const escapedResourceID = "shared%20resource"
 	peer := &mlModelPeerConsumerStub{

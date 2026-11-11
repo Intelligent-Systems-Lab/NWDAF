@@ -183,8 +183,10 @@ func TestStandardSmfProxyKeepsDuplicatePeerIDsIndependentByTarget(t *testing.T) 
 	if _, err := client.CreateSmfEventExposure(context.Background(), second.URL, body); err != nil {
 		t.Fatalf("create second SMF resource: %v", err)
 	}
-	if len(app.ctx.GetAllSmfPeerResourceRoutes()) != 2 {
-		t.Fatalf("peer routes = %+v, want two target-aware resources", app.ctx.GetAllSmfPeerResourceRoutes())
+	for _, target := range []string{first.URL, second.URL} {
+		if _, found := app.ctx.GetSmfPeerResourceRoute(target, "shared-sub-id"); !found {
+			t.Fatalf("peer route for %s is missing, want two target-aware resources", target)
+		}
 	}
 
 	if _, err := client.DeleteSmfEventExposure(

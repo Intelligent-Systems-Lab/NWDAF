@@ -63,12 +63,8 @@ func (p *Processor) handleCreateLocalMLModelTraining(
 	); validationErr != nil {
 		return nil, mlModelTrainingValidationProblem(validationErr)
 	}
-	generationLease1, admitted1 := acquireBackend(p.mtlfMLModelBackend, p.mtlfAvailability)
-	if !admitted1 {
+	if p.mtlfMLModelBackend == nil {
 		return nil, mlModelUnavailableProblem()
-	}
-	if generationLease1 != nil {
-		defer generationLease1.Release()
 	}
 	backendBody, err := replaceTrainingNotificationURI(
 		body, p.mtlfCallbackURI(mlModelTrainingCallbackPath),
@@ -86,9 +82,8 @@ func (p *Processor) handleCreateLocalMLModelTraining(
 		nwdaf_context.MLModelRoutePartyExternal,
 	)
 	reserved.PeerRoute = nwdaf_context.MLModelPeerRoute{
-		Direction:         nwdaf_context.MLModelRouteDirectionInbound,
-		LifecycleState:    nwdaf_context.MLModelRouteCreating,
-		ProcessGeneration: p.backendGeneration(p.mtlfAvailability),
+		Direction:      nwdaf_context.MLModelRouteDirectionInbound,
+		LifecycleState: nwdaf_context.MLModelRouteCreating,
 	}
 	reserved.OwnerNFInstanceID = nwdafContext.NfId
 	reserved.BoundParticipantNFInstanceID = nwdafContext.NfId
@@ -106,7 +101,7 @@ func (p *Processor) handleCreateLocalMLModelTraining(
 	response, err := p.mtlfMLModelBackend.CreateMLModelTrainingSubscription(ctx, backendBody, localRouteID)
 	if err != nil {
 		p.removeCreatingTrainingRoute(localKey, revision)
-		return nil, p.mlModelBackendProblem(err, p.mtlfAvailability)
+		return nil, mlModelBackendProblem(err)
 	}
 	if response == nil || response.StatusCode != http.StatusCreated {
 		p.removeCreatingTrainingRoute(localKey, revision)
@@ -170,7 +165,6 @@ func (p *Processor) handleCreateLocalMLModelTraining(
 		)
 	}
 	p.mlModelMu.Unlock()
-	p.mtlfAvailability.Refresh()
 	return &backend.StandardResponse{
 		StatusCode: http.StatusCreated,
 		Location: p.publicResourceLocation(
@@ -214,10 +208,9 @@ func (p *Processor) handleCreateRemoteMLModelTraining(
 		nwdaf_context.MLModelRoutePartyMTLFBackend,
 	)
 	reserved.PeerRoute = nwdaf_context.MLModelPeerRoute{
-		Direction:         nwdaf_context.MLModelRouteDirectionOutbound,
-		SelectedTarget:    copySelectedTarget(target),
-		LifecycleState:    nwdaf_context.MLModelRouteCreating,
-		ProcessGeneration: p.backendGeneration(p.mtlfAvailability),
+		Direction:      nwdaf_context.MLModelRouteDirectionOutbound,
+		SelectedTarget: copySelectedTarget(target),
+		LifecycleState: nwdaf_context.MLModelRouteCreating,
 	}
 	reserved.CallbackRouteID = localRouteID
 	reserved.OwnerNFInstanceID = target.NFInstanceID
@@ -373,7 +366,6 @@ func (p *Processor) handleReplaceMLModelTraining(
 		return nil, mlModelInternalProblem("could not reserve ML Model Training replacement")
 	}
 	isPeer := route.PeerRoute.SelectedTarget != nil
-	var generationLease *backend.GenerationLease
 	if isPeer {
 		if p.mlModelPeerConsumer == nil {
 			restoreActiveMLModelRoute(&route.PeerRoute)
@@ -382,9 +374,7 @@ func (p *Processor) handleReplaceMLModelTraining(
 			return nil, mlModelUnavailableProblem()
 		}
 	} else {
-		var admitted bool
-		generationLease, admitted = acquireBackend(p.mtlfMLModelBackend, p.mtlfAvailability)
-		if !admitted {
+		if p.mtlfMLModelBackend == nil {
 			restoreActiveMLModelRoute(&route.PeerRoute)
 			nwdafContext.UpdateMLModelTrainingSubscriptionRoute(route)
 			p.mlModelMu.Unlock()
@@ -392,9 +382,6 @@ func (p *Processor) handleReplaceMLModelTraining(
 		}
 	}
 	p.mlModelMu.Unlock()
-	if generationLease != nil {
-		defer generationLease.Release()
-	}
 	var response *backend.StandardResponse
 	if isPeer {
 		response, err = p.mlModelPeerConsumer.ReplacePeerMLModelTraining(
@@ -467,9 +454,6 @@ func (p *Processor) handleReplaceMLModelTraining(
 		return nil, mlModelInternalProblem("could not update ML Model Training route")
 	}
 	p.mlModelMu.Unlock()
-	if !isPeer {
-		p.mtlfAvailability.Refresh()
-	}
 	return &backend.StandardResponse{
 		StatusCode: response.StatusCode, ContentType: response.ContentType,
 		Body: externalBodyForStatus(response.StatusCode, externalBody),
@@ -567,7 +551,6 @@ func (p *Processor) handlePatchMLModelTraining(
 		return nil, mlModelInternalProblem("could not reserve ML Model Training patch")
 	}
 	isPeer := route.PeerRoute.SelectedTarget != nil
-	var generationLease *backend.GenerationLease
 	if isPeer {
 		if p.mlModelPeerConsumer == nil {
 			restoreActiveMLModelRoute(&route.PeerRoute)
@@ -576,9 +559,7 @@ func (p *Processor) handlePatchMLModelTraining(
 			return nil, mlModelUnavailableProblem()
 		}
 	} else {
-		var admitted bool
-		generationLease, admitted = acquireBackend(p.mtlfMLModelBackend, p.mtlfAvailability)
-		if !admitted {
+		if p.mtlfMLModelBackend == nil {
 			restoreActiveMLModelRoute(&route.PeerRoute)
 			nwdafContext.UpdateMLModelTrainingSubscriptionRoute(route)
 			p.mlModelMu.Unlock()
@@ -586,9 +567,6 @@ func (p *Processor) handlePatchMLModelTraining(
 		}
 	}
 	p.mlModelMu.Unlock()
-	if generationLease != nil {
-		defer generationLease.Release()
-	}
 	var response *backend.StandardResponse
 	if isPeer {
 		response, err = p.mlModelPeerConsumer.PatchPeerMLModelTraining(
@@ -668,9 +646,6 @@ func (p *Processor) handlePatchMLModelTraining(
 		return nil, mlModelInternalProblem("could not update ML Model Training route")
 	}
 	p.mlModelMu.Unlock()
-	if !isPeer {
-		p.mtlfAvailability.Refresh()
-	}
 	return &backend.StandardResponse{
 		StatusCode: response.StatusCode, ContentType: response.ContentType,
 		Body: externalBodyForStatus(response.StatusCode, effectiveBody),
@@ -732,7 +707,6 @@ func (p *Processor) handleDeleteMLModelTraining(
 		return nil, mlModelInternalProblem("could not reserve ML Model Training deletion")
 	}
 	isPeer := route.PeerRoute.SelectedTarget != nil
-	var generationLease *backend.GenerationLease
 	if isPeer {
 		if p.mlModelPeerConsumer == nil {
 			route.PeerRoute.LifecycleState = previousLifecycle
@@ -741,9 +715,7 @@ func (p *Processor) handleDeleteMLModelTraining(
 			return nil, mlModelUnavailableProblem()
 		}
 	} else {
-		var admitted bool
-		generationLease, admitted = acquireBackend(p.mtlfMLModelBackend, p.mtlfAvailability)
-		if !admitted {
+		if p.mtlfMLModelBackend == nil {
 			route.PeerRoute.LifecycleState = previousLifecycle
 			nwdafContext.UpdateMLModelTrainingSubscriptionRoute(route)
 			p.mlModelMu.Unlock()
@@ -751,9 +723,6 @@ func (p *Processor) handleDeleteMLModelTraining(
 		}
 	}
 	p.mlModelMu.Unlock()
-	if generationLease != nil {
-		defer generationLease.Release()
-	}
 
 	var response *backend.StandardResponse
 	var operationErr error
@@ -802,9 +771,6 @@ func (p *Processor) handleDeleteMLModelTraining(
 	p.mlModelMu.Unlock()
 
 	if terminal {
-		if !isPeer {
-			p.mtlfAvailability.Refresh()
-		}
 		if missingDestination || response == nil || response.StatusCode == http.StatusNotFound {
 			return noContentMLModelResponse(), nil
 		}
@@ -845,9 +811,7 @@ func (p *Processor) HandleMLModelTrainingNotification(
 		return nil, mlModelResourceNotFoundProblem("ML Model Training route", localRouteID)
 	}
 	if localRouteID != "" {
-		if problem := validateOutboundMLModelCallbackRoute(
-			route.PeerRoute, p.mtlfAvailability,
-		); problem != nil {
+		if problem := validateOutboundMLModelCallbackRoute(route.PeerRoute); problem != nil {
 			p.mlModelMu.Unlock()
 			return nil, problem
 		}
@@ -888,25 +852,18 @@ func (p *Processor) HandleMLModelTrainingNotification(
 			)
 		}
 	}
-	var generationLease *backend.GenerationLease
 	if route.Destination == nwdaf_context.MLModelRoutePartyMTLFBackend {
-		var admitted bool
-		generationLease, admitted = acquireBackend(p.mtlfMLModelBackend, p.mtlfAvailability)
-		if !admitted {
+		if p.mtlfMLModelBackend == nil {
 			p.mlModelMu.Unlock()
 			return nil, mlModelUnavailableProblem()
 		}
 	}
 	p.mlModelMu.Unlock()
-	if generationLease != nil {
-		defer generationLease.Release()
-	}
 	if route.Destination == nwdaf_context.MLModelRoutePartyMTLFBackend {
 		response, deliveryErr := p.mtlfMLModelBackend.DeliverMLModelTrainingNotification(ctx, body)
 		if deliveryErr != nil {
-			return nil, p.mlModelBackendProblem(deliveryErr, p.mtlfAvailability)
+			return nil, mlModelBackendProblem(deliveryErr)
 		}
-		p.mtlfAvailability.Refresh()
 		return response, nil
 	}
 	response, deliveryErr := backend.ExecuteStandardRequest(
@@ -948,9 +905,8 @@ func (p *Processor) finishFailedInboundTrainingTermination(
 	nwdafContext.DeleteMLModelTrainingSubscriptionRoute(route.ResourceKey())
 	nwdafContext.TombstoneMLModelResource(
 		nwdaf_context.MLModelDeletionRecord{
-			ResourceID:        route.SubscriptionID,
-			ProcessGeneration: route.PeerRoute.ProcessGeneration,
-			CleanupAttempted:  false,
+			ResourceID:       route.SubscriptionID,
+			CleanupAttempted: false,
 		},
 		nwdaf_context.MLModelResourceTrainingSubscription,
 	)
@@ -1317,5 +1273,5 @@ func (p *Processor) trainingRouteProblem(
 	if route.PeerRoute.SelectedTarget != nil {
 		return p.mlModelPeerProblem(err)
 	}
-	return p.mlModelBackendProblem(err, p.mtlfAvailability)
+	return mlModelBackendProblem(err)
 }

@@ -43,12 +43,11 @@ const (
 )
 
 // MLModelDeletionRecord is the process-local acknowledgement ledger retained
-// after a backend generation is discarded. It intentionally carries no
-// subscription representation or backend runtime state.
+// after a route is retired. It intentionally carries no subscription
+// representation or backend runtime state.
 type MLModelDeletionRecord struct {
-	ResourceID        string
-	ProcessGeneration string
-	CleanupAttempted  bool
+	ResourceID       string
+	CleanupAttempted bool
 }
 
 func (c *NWDAFContext) TombstoneMLModelResource(record MLModelDeletionRecord, kind MLModelResourceKind) {
@@ -103,11 +102,8 @@ type MLModelPeerRoute struct {
 	BackendResourceID string
 	LifecycleState    MLModelRouteLifecycle
 	// OperationRevision fences an in-flight route mutation from a later
-	// replacement, backend reset, or cleanup claim in the same Go process.
+	// replacement or cleanup claim in the same Go process.
 	OperationRevision uint64
-	ProcessGeneration string
-	RelatedBackend    backend.Kind
-	RelatedGeneration string
 	CleanupAttempts   int
 	NextCleanupAt     time.Time
 }

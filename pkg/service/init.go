@@ -10,7 +10,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/sirupsen/logrus"
 
 	"github.com/free5gc/nwdaf/internal/anlf"
@@ -28,7 +27,6 @@ import (
 	"github.com/free5gc/nwdaf/internal/sbi/processor"
 	"github.com/free5gc/nwdaf/pkg/app"
 	"github.com/free5gc/nwdaf/pkg/factory"
-	"github.com/free5gc/openapi/models"
 	"github.com/free5gc/openapi/oauth"
 )
 
@@ -47,12 +45,9 @@ type NwdafApp struct {
 	reportDispatcher  *notifier.ReportDispatcher
 	sbiServer         *sbi.Server
 	anlfServer        *anlf.Server
-	anlfAvailability  *backend.AvailabilityMonitor
-	mtlfAvailability  *backend.AvailabilityMonitor
 	anlfBackendClient *anlfclient.Client
 	mtlfBackendClient *mtlfclient.BackendClient
 	mtlfServer        *mtlf.Server
-	processInstanceID string
 	wg                sync.WaitGroup
 	deregisterTimeout time.Duration
 }
@@ -62,7 +57,6 @@ func NewApp(ctx context.Context, cfg *factory.Config) (*NwdafApp, error) {
 		cfg:               cfg,
 		wg:                sync.WaitGroup{},
 		deregisterTimeout: nrfDeregistrationTimeout,
-		processInstanceID: uuid.New().String(),
 	}
 
 	// Set log settings
@@ -108,10 +102,6 @@ func NewApp(ctx context.Context, cfg *factory.Config) (*NwdafApp, error) {
 			time.Duration(cfg.Configuration.AnlfBackend.RequestTimeoutOrDefault())*time.Second,
 		)
 		nwdaf.anlfBackendClient = client
-		nwdaf.anlfAvailability = backend.NewAvailabilityMonitor(
-			nwdaf.probeAnlfBackend,
-			nwdaf.resetAnlfBackend,
-		)
 	}
 
 	if cfg.Configuration != nil && cfg.Configuration.MtlfBackend != nil &&
@@ -124,19 +114,14 @@ func NewApp(ctx context.Context, cfg *factory.Config) (*NwdafApp, error) {
 		if err != nil {
 			return nil, fmt.Errorf("create MTLF backend client: %w", err)
 		}
-		nwdaf.mtlfAvailability = backend.NewAvailabilityMonitor(
-			nwdaf.probeMtlfBackend,
-			nwdaf.resetMtlfBackend,
-		)
 	}
 
 	reportDispatcher := notifier.NewReportDispatcher(nwdaf.ctx)
 	nwdaf.reportDispatcher = reportDispatcher
 	anlfProcessor := anlfprocessor.NewProcessor(reportDispatcher)
-	anlfProcessor.SetTrainingDataDescriptorRelay(
-		nwdaf.mtlfBackendClient,
-		nwdaf.mtlfAvailability,
-	)
+	if nwdaf.mtlfBackendClient != nil {
+		anlfProcessor.SetTrainingDataDescriptorRelay(nwdaf.mtlfBackendClient)
+	}
 	if cfg.NrfRegistrationEnabled() {
 		anlfProcessor.SetNFDiscoveryProxy(nwdaf.consumer)
 	}
@@ -146,13 +131,12 @@ func NewApp(ctx context.Context, cfg *factory.Config) (*NwdafApp, error) {
 
 	// Initialize processor
 	nwdaf.processor = processor.NewProcessor(nwdaf)
-	nwdaf.processor.SetEventsSubscriptionBackend(nwdaf.anlfBackendClient, nwdaf.anlfAvailability)
-	nwdaf.processor.SetMLModelBackends(
-		nwdaf.mtlfBackendClient,
-		nwdaf.anlfBackendClient,
-		nwdaf.mtlfAvailability,
-		nwdaf.anlfAvailability,
-	)
+	if nwdaf.anlfBackendClient != nil {
+		nwdaf.processor.SetAnLFBackend(nwdaf.anlfBackendClient, nwdaf.anlfBackendClient)
+	}
+	if nwdaf.mtlfBackendClient != nil {
+		nwdaf.processor.SetMTLFBackend(nwdaf.mtlfBackendClient)
+	}
 	nwdaf.processor.SetMLModelPeerConsumer(nwdaf.consumer)
 
 	// Initialize SBI server
@@ -177,11 +161,7 @@ func NewApp(ctx context.Context, cfg *factory.Config) (*NwdafApp, error) {
 		nwdaf.consumer,
 		nwdaf.consumer,
 	)
-	nwdaf.mtlfServer, err = mtlf.NewServer(
-		cfg,
-		mtlfProcessor,
-		nwdaf.processInstanceID,
-	)
+	nwdaf.mtlfServer, err = mtlf.NewServer(cfg, mtlfProcessor)
 	if err != nil {
 		return nil, err
 	}
@@ -299,7 +279,6 @@ func (a *NwdafApp) startRuntime() error {
 
 	a.wg.Add(1)
 	go a.listenShutdownEvent()
-	a.startBackendAvailabilityMonitors()
 	a.wg.Add(1)
 	go func() {
 		defer a.wg.Done()
@@ -307,108 +286,6 @@ func (a *NwdafApp) startRuntime() error {
 	}()
 	logger.InitLog.Infoln("NWDAF startup complete")
 	return nil
-}
-
-func (a *NwdafApp) startBackendAvailabilityMonitors() {
-	for _, availability := range []*backend.AvailabilityMonitor{a.anlfAvailability, a.mtlfAvailability} {
-		if availability == nil {
-			continue
-		}
-		a.wg.Add(1)
-		go func(connection *backend.AvailabilityMonitor) {
-			defer a.wg.Done()
-			connection.Run(a.ctx)
-		}(availability)
-	}
-}
-
-func (a *NwdafApp) probeMtlfBackend(ctx context.Context) (backend.ProbeResult, error) {
-	if a.mtlfBackendClient == nil {
-		return backend.ProbeResult{}, fmt.Errorf("MTLF backend client is not configured")
-	}
-	health, err := a.mtlfBackendClient.CheckReadiness(ctx)
-	return backend.ProbeResult{
-		ProcessInstanceID: health.ProcessInstanceID,
-		Ready:             err == nil,
-	}, err
-}
-
-func (a *NwdafApp) probeAnlfBackend(ctx context.Context) (backend.ProbeResult, error) {
-	if a.anlfBackendClient == nil {
-		return backend.ProbeResult{}, fmt.Errorf("AnLF backend client is not configured")
-	}
-	health, err := a.anlfBackendClient.CheckReadiness(ctx)
-	return backend.ProbeResult{
-		ProcessInstanceID: health.ProcessInstanceID,
-		Ready:             err == nil,
-	}, err
-}
-
-func (a *NwdafApp) resetAnlfBackend(ctx context.Context, generation string) {
-	if a == nil || a.processor == nil {
-		return
-	}
-	var dispatch func([]models.NnwdafEventsSubscriptionNotification, []byte) error
-	if a.reportDispatcher != nil {
-		dispatch = a.reportDispatcher.DispatchEventsSubscriptionNotifications
-	}
-	removed := a.processor.ResetAnalyticsGeneration(generation, dispatch)
-	a.cleanupSmfResources(ctx, removed)
-	a.processor.ResetMLModelBackendGeneration(ctx, backend.KindAnLF, generation)
-	logger.InitLog.Warnf(
-		"AnLF backend process generation reset: generation=%s analyticsSubscriptions=%d",
-		generation,
-		len(removed),
-	)
-}
-
-func (a *NwdafApp) resetMtlfBackend(ctx context.Context, generation string) {
-	if a != nil && a.processor != nil {
-		a.processor.ResetMLModelBackendGeneration(ctx, backend.KindMTLF, generation)
-		logger.InitLog.Warnf(
-			"MTLF backend process generation reset: generation=%s",
-			generation,
-		)
-	}
-}
-
-func (a *NwdafApp) cleanupSmfResources(ctx context.Context, removedSubscriptionIDs []string) {
-	if a == nil || a.nwdafCtx == nil || a.consumer == nil || len(removedSubscriptionIDs) == 0 {
-		return
-	}
-	removed := make(map[string]struct{}, len(removedSubscriptionIDs))
-	for _, id := range removedSubscriptionIDs {
-		removed[id] = struct{}{}
-	}
-	for _, route := range a.nwdafCtx.GetAllSmfPeerResourceRoutes() {
-		retained := route.NwdafSubscriptionIDs[:0]
-		for _, id := range route.NwdafSubscriptionIDs {
-			if _, found := removed[id]; !found {
-				retained = append(retained, id)
-			}
-		}
-		route.NwdafSubscriptionIDs = retained
-		if len(retained) > 0 {
-			a.nwdafCtx.UpdateSmfPeerResourceRoute(route)
-			continue
-		}
-		if _, err := a.consumer.DeleteSmfEventExposure(
-			ctx,
-			route.TargetAPIBaseURI,
-			route.SubscriptionID,
-		); err != nil {
-			logger.InitLog.Warnf(
-				"Failed to clean SMF resource after AnLF loss: apiRoot=%s subscriptionId=%s err=%v",
-				route.TargetAPIBaseURI,
-				route.SubscriptionID,
-				err,
-			)
-		}
-		a.nwdafCtx.DeleteSmfPeerResourceRoute(
-			route.TargetAPIBaseURI,
-			route.SubscriptionID,
-		)
-	}
 }
 
 func (a *NwdafApp) logOAuthCertificateState() {

@@ -70,12 +70,8 @@ func (p *Processor) handleCreateMLModelProvision(
 	if err != nil {
 		return nil, malformedMLModelProblem(err)
 	}
-	generationLease1, admitted1 := acquireBackend(p.mtlfMLModelBackend, p.mtlfAvailability)
-	if !admitted1 {
+	if p.mtlfMLModelBackend == nil {
 		return nil, mlModelUnavailableProblem()
-	}
-	if generationLease1 != nil {
-		defer generationLease1.Release()
 	}
 	backendBody, err := wire.ReplaceStringField(
 		body, "notifUri", p.mtlfCallbackURI(mlModelProvisionCallbackPath),
@@ -85,13 +81,8 @@ func (p *Processor) handleCreateMLModelProvision(
 	}
 	localRouteID := uuid.New().String()
 	peerRoute := nwdaf_context.MLModelPeerRoute{
-		Direction:         nwdaf_context.MLModelRouteDirectionInbound,
-		LifecycleState:    nwdaf_context.MLModelRouteCreating,
-		ProcessGeneration: p.backendGeneration(p.mtlfAvailability),
-	}
-	if initiator == nwdaf_context.MLModelRoutePartyAnLFBackend {
-		peerRoute.RelatedBackend = backend.KindAnLF
-		peerRoute.RelatedGeneration = p.backendGeneration(p.anlfAvailability)
+		Direction:      nwdaf_context.MLModelRouteDirectionInbound,
+		LifecycleState: nwdaf_context.MLModelRouteCreating,
 	}
 	p.mlModelMu.Lock()
 	peerRoute.OperationRevision = p.nextMLModelOperationRevisionLocked()
@@ -114,7 +105,7 @@ func (p *Processor) handleCreateMLModelProvision(
 	response, err := p.mtlfMLModelBackend.CreateMLModelProvisionSubscription(requestContext, backendBody)
 	if err != nil {
 		p.removeCreatingProvisionRoute(localRouteID, revision)
-		return nil, p.mlModelBackendProblem(err, p.mtlfAvailability)
+		return nil, mlModelBackendProblem(err)
 	}
 	if response == nil || response.StatusCode != http.StatusCreated {
 		p.removeCreatingProvisionRoute(localRouteID, revision)
@@ -153,7 +144,6 @@ func (p *Processor) handleCreateMLModelProvision(
 		return nil, mlModelInternalProblem("could not record ML Model Provision subscription route")
 	}
 	p.mlModelMu.Unlock()
-	p.mtlfAvailability.Refresh()
 	return &backend.StandardResponse{
 		StatusCode:  http.StatusCreated,
 		Location:    p.publicResourceLocation(factory.NwdafMLModelProvisionResURIPrefix, "subscriptions", localRouteID),
@@ -232,10 +222,7 @@ func (p *Processor) HandleMLModelProvisionNotification(
 				pathSubscriptionID,
 			)
 		}
-		if problem := validateOutboundMLModelCallbackRoute(
-			pathRoute.PeerRoute,
-			p.anlfAvailability,
-		); problem != nil {
+		if problem := validateOutboundMLModelCallbackRoute(pathRoute.PeerRoute); problem != nil {
 			p.mlModelMu.Unlock()
 			return nil, problem
 		}
@@ -317,19 +304,13 @@ func (p *Processor) HandleMLModelProvisionNotification(
 	}
 
 	var response *backend.StandardResponse
-	var generationLease *backend.GenerationLease
 	if route.Destination == nwdaf_context.MLModelRoutePartyAnLFBackend {
-		var admitted bool
-		generationLease, admitted = acquireBackend(p.anlfMLModelBackend, p.anlfAvailability)
-		if !admitted {
+		if p.anlfMLModelBackend == nil {
 			p.mlModelMu.Unlock()
 			return nil, mlModelUnavailableProblem()
 		}
 	}
 	p.mlModelMu.Unlock()
-	if generationLease != nil {
-		defer generationLease.Release()
-	}
 	switch route.Destination {
 	case nwdaf_context.MLModelRoutePartyAnLFBackend:
 		response, err = p.anlfMLModelBackend.DeliverMLModelProvisionNotification(
@@ -338,9 +319,8 @@ func (p *Processor) HandleMLModelProvisionNotification(
 			body,
 		)
 		if err != nil {
-			return nil, p.mlModelBackendProblem(err, p.anlfAvailability)
+			return nil, mlModelBackendProblem(err)
 		}
-		p.anlfAvailability.Refresh()
 	case nwdaf_context.MLModelRoutePartyExternal:
 		response, err = backend.ExecuteStandardRequest(
 			requestContext,
@@ -401,7 +381,6 @@ func (p *Processor) HandleReplaceMLModelProvision(
 		return nil, mlModelInternalProblem("could not reserve ML Model Provision replacement")
 	}
 	isPeer := route.PeerRoute.SelectedTarget != nil
-	var generationLease *backend.GenerationLease
 	if isPeer {
 		if p.mlModelPeerConsumer == nil {
 			restoreActiveMLModelRoute(&route.PeerRoute)
@@ -410,9 +389,7 @@ func (p *Processor) HandleReplaceMLModelProvision(
 			return nil, mlModelUnavailableProblem()
 		}
 	} else {
-		var admitted bool
-		generationLease, admitted = acquireBackend(p.mtlfMLModelBackend, p.mtlfAvailability)
-		if !admitted {
+		if p.mtlfMLModelBackend == nil {
 			restoreActiveMLModelRoute(&route.PeerRoute)
 			nwdafContext.UpdateMLModelProvisionSubscriptionRoute(route)
 			p.mlModelMu.Unlock()
@@ -431,9 +408,6 @@ func (p *Processor) HandleReplaceMLModelProvision(
 		return nil, malformedMLModelProblem(err)
 	}
 	p.mlModelMu.Unlock()
-	if generationLease != nil {
-		defer generationLease.Release()
-	}
 
 	var response *backend.StandardResponse
 	var operationErr error
@@ -455,7 +429,7 @@ func (p *Processor) HandleReplaceMLModelProvision(
 		if isPeer {
 			return nil, p.mlModelPeerProblem(operationErr)
 		}
-		return nil, p.mlModelBackendProblem(operationErr, p.mtlfAvailability)
+		return nil, mlModelBackendProblem(operationErr)
 	}
 	if response == nil || response.StatusCode != http.StatusOK && response.StatusCode != http.StatusNoContent {
 		p.finishProvisionReplaceFailure(subscriptionID, revision, false)
@@ -494,9 +468,6 @@ func (p *Processor) HandleReplaceMLModelProvision(
 		return nil, mlModelInternalProblem("could not update ML Model Provision subscription route")
 	}
 	p.mlModelMu.Unlock()
-	if !isPeer {
-		p.mtlfAvailability.Refresh()
-	}
 	return &backend.StandardResponse{
 		StatusCode:  response.StatusCode,
 		ContentType: response.ContentType,
@@ -566,7 +537,6 @@ func (p *Processor) HandleDeleteMLModelProvision(
 		return nil, mlModelInternalProblem("could not reserve ML Model Provision deletion")
 	}
 	isPeer := route.PeerRoute.SelectedTarget != nil
-	var generationLease *backend.GenerationLease
 	if isPeer {
 		if p.mlModelPeerConsumer == nil {
 			restoreActiveMLModelRoute(&route.PeerRoute)
@@ -575,9 +545,7 @@ func (p *Processor) HandleDeleteMLModelProvision(
 			return nil, mlModelUnavailableProblem()
 		}
 	} else {
-		var admitted bool
-		generationLease, admitted = acquireBackend(p.mtlfMLModelBackend, p.mtlfAvailability)
-		if !admitted {
+		if p.mtlfMLModelBackend == nil {
 			restoreActiveMLModelRoute(&route.PeerRoute)
 			nwdafContext.UpdateMLModelProvisionSubscriptionRoute(route)
 			p.mlModelMu.Unlock()
@@ -585,9 +553,6 @@ func (p *Processor) HandleDeleteMLModelProvision(
 		}
 	}
 	p.mlModelMu.Unlock()
-	if generationLease != nil {
-		defer generationLease.Release()
-	}
 
 	var response *backend.StandardResponse
 	var operationErr error
@@ -635,9 +600,6 @@ func (p *Processor) HandleDeleteMLModelProvision(
 	p.mlModelMu.Unlock()
 
 	if terminal {
-		if !isPeer {
-			p.mtlfAvailability.Refresh()
-		}
 		if missingDestination || response == nil || response.StatusCode == http.StatusNotFound {
 			return noContentMLModelResponse(), nil
 		}
@@ -647,7 +609,7 @@ func (p *Processor) HandleDeleteMLModelProvision(
 		if isPeer {
 			return nil, p.mlModelPeerProblem(operationErr)
 		}
-		return nil, p.mlModelBackendProblem(operationErr, p.mtlfAvailability)
+		return nil, mlModelBackendProblem(operationErr)
 	}
 	return nil, mlModelBadGatewayProblem("ML Model Provision destination returned an invalid delete response")
 }
@@ -694,22 +656,13 @@ func (p *Processor) handleCreateMLModelMonitorRegistration(
 	if _, err := wire.ParseMLModelMonitorRegistration(body); err != nil {
 		return nil, malformedMLModelProblem(err)
 	}
-	generationLease5, admitted5 := acquireBackend(p.mtlfMLModelBackend, p.mtlfAvailability)
-	if !admitted5 {
+	if p.mtlfMLModelBackend == nil {
 		return nil, mlModelUnavailableProblem()
-	}
-	if generationLease5 != nil {
-		defer generationLease5.Release()
 	}
 	localRouteID := uuid.New().String()
 	peerRoute := nwdaf_context.MLModelPeerRoute{
-		Direction:         nwdaf_context.MLModelRouteDirectionInbound,
-		LifecycleState:    nwdaf_context.MLModelRouteCreating,
-		ProcessGeneration: p.backendGeneration(p.mtlfAvailability),
-	}
-	if initiator == nwdaf_context.MLModelRoutePartyAnLFBackend {
-		peerRoute.RelatedBackend = backend.KindAnLF
-		peerRoute.RelatedGeneration = p.backendGeneration(p.anlfAvailability)
+		Direction:      nwdaf_context.MLModelRouteDirectionInbound,
+		LifecycleState: nwdaf_context.MLModelRouteCreating,
 	}
 	p.mlModelMu.Lock()
 	peerRoute.OperationRevision = p.nextMLModelOperationRevisionLocked()
@@ -729,7 +682,7 @@ func (p *Processor) handleCreateMLModelMonitorRegistration(
 	response, err := p.mtlfMLModelBackend.CreateMLModelMonitorRegistration(requestContext, body)
 	if err != nil {
 		p.removeCreatingRegistrationRoute(localRouteID, revision)
-		return nil, p.mlModelBackendProblem(err, p.mtlfAvailability)
+		return nil, mlModelBackendProblem(err)
 	}
 	if response == nil || response.StatusCode != http.StatusCreated {
 		p.removeCreatingRegistrationRoute(localRouteID, revision)
@@ -762,7 +715,6 @@ func (p *Processor) handleCreateMLModelMonitorRegistration(
 		return nil, mlModelInternalProblem("could not record ML Model Monitor registration route")
 	}
 	p.mlModelMu.Unlock()
-	p.mtlfAvailability.Refresh()
 	return &backend.StandardResponse{
 		StatusCode:  http.StatusCreated,
 		Location:    p.publicResourceLocation(factory.NwdafMLModelMonitorResURIPrefix, "registrations", localRouteID),
@@ -843,7 +795,6 @@ func (p *Processor) HandleDeleteMLModelMonitorRegistration(
 		return nil, mlModelInternalProblem("could not reserve ML Model Monitor registration deletion")
 	}
 	isPeer := route.PeerRoute.SelectedTarget != nil
-	var generationLease *backend.GenerationLease
 	if isPeer {
 		if p.mlModelPeerConsumer == nil {
 			restoreActiveMLModelRoute(&route.PeerRoute)
@@ -852,9 +803,7 @@ func (p *Processor) HandleDeleteMLModelMonitorRegistration(
 			return nil, mlModelUnavailableProblem()
 		}
 	} else {
-		var admitted bool
-		generationLease, admitted = acquireBackend(p.mtlfMLModelBackend, p.mtlfAvailability)
-		if !admitted {
+		if p.mtlfMLModelBackend == nil {
 			restoreActiveMLModelRoute(&route.PeerRoute)
 			nwdafContext.UpdateMLModelMonitorRegistrationRoute(route)
 			p.mlModelMu.Unlock()
@@ -862,9 +811,6 @@ func (p *Processor) HandleDeleteMLModelMonitorRegistration(
 		}
 	}
 	p.mlModelMu.Unlock()
-	if generationLease != nil {
-		defer generationLease.Release()
-	}
 
 	var response *backend.StandardResponse
 	var operationErr error
@@ -912,9 +858,6 @@ func (p *Processor) HandleDeleteMLModelMonitorRegistration(
 	p.mlModelMu.Unlock()
 
 	if terminal {
-		if !isPeer {
-			p.mtlfAvailability.Refresh()
-		}
 		if missingDestination || response == nil || response.StatusCode == http.StatusNotFound {
 			return noContentMLModelResponse(), nil
 		}
@@ -924,7 +867,7 @@ func (p *Processor) HandleDeleteMLModelMonitorRegistration(
 		if isPeer {
 			return nil, p.mlModelPeerProblem(operationErr)
 		}
-		return nil, p.mlModelBackendProblem(operationErr, p.mtlfAvailability)
+		return nil, mlModelBackendProblem(operationErr)
 	}
 	return nil, mlModelBadGatewayProblem("ML Model Monitor registration destination returned an invalid delete response")
 }
@@ -991,12 +934,8 @@ func (p *Processor) handleCreateMLModelMonitorSubscription(
 	if err != nil {
 		return nil, malformedMLModelProblem(err)
 	}
-	generationLease7, admitted7 := acquireBackend(p.anlfMLModelBackend, p.anlfAvailability)
-	if !admitted7 {
+	if p.anlfMLModelBackend == nil {
 		return nil, mlModelUnavailableProblem()
-	}
-	if generationLease7 != nil {
-		defer generationLease7.Release()
 	}
 	backendBody, err := wire.ReplaceStringField(
 		body, "notificationUri", p.anlfCallbackURI(mlModelMonitorCallbackPath),
@@ -1006,13 +945,8 @@ func (p *Processor) handleCreateMLModelMonitorSubscription(
 	}
 	localRouteID := uuid.New().String()
 	peerRoute := nwdaf_context.MLModelPeerRoute{
-		Direction:         nwdaf_context.MLModelRouteDirectionInbound,
-		LifecycleState:    nwdaf_context.MLModelRouteCreating,
-		ProcessGeneration: p.backendGeneration(p.anlfAvailability),
-	}
-	if destination == nwdaf_context.MLModelRoutePartyMTLFBackend {
-		peerRoute.RelatedBackend = backend.KindMTLF
-		peerRoute.RelatedGeneration = p.backendGeneration(p.mtlfAvailability)
+		Direction:      nwdaf_context.MLModelRouteDirectionInbound,
+		LifecycleState: nwdaf_context.MLModelRouteCreating,
 	}
 	p.mlModelMu.Lock()
 	peerRoute.OperationRevision = p.nextMLModelOperationRevisionLocked()
@@ -1035,7 +969,7 @@ func (p *Processor) handleCreateMLModelMonitorSubscription(
 	response, err := p.anlfMLModelBackend.CreateMLModelMonitorSubscription(requestContext, backendBody)
 	if err != nil {
 		p.removeCreatingMonitorRoute(localRouteID, revision)
-		return nil, p.mlModelBackendProblem(err, p.anlfAvailability)
+		return nil, mlModelBackendProblem(err)
 	}
 	if response == nil || response.StatusCode != http.StatusCreated {
 		p.removeCreatingMonitorRoute(localRouteID, revision)
@@ -1074,7 +1008,6 @@ func (p *Processor) handleCreateMLModelMonitorSubscription(
 		return nil, mlModelInternalProblem("could not record ML Model Monitor subscription route")
 	}
 	p.mlModelMu.Unlock()
-	p.anlfAvailability.Refresh()
 	return &backend.StandardResponse{
 		StatusCode:  http.StatusCreated,
 		Location:    p.publicResourceLocation(factory.NwdafMLModelMonitorResURIPrefix, "subscriptions", localRouteID),
@@ -1160,10 +1093,7 @@ func (p *Processor) HandleMLModelMonitorNotification(
 		)
 	}
 	if pathSubscriptionID != "" {
-		if problem := validateOutboundMLModelCallbackRoute(
-			route.PeerRoute,
-			p.mtlfAvailability,
-		); problem != nil {
+		if problem := validateOutboundMLModelCallbackRoute(route.PeerRoute); problem != nil {
 			p.mlModelMu.Unlock()
 			return nil, problem
 		}
@@ -1187,19 +1117,13 @@ func (p *Processor) HandleMLModelMonitorNotification(
 	}
 
 	var response *backend.StandardResponse
-	var generationLease *backend.GenerationLease
 	if route.Destination == nwdaf_context.MLModelRoutePartyMTLFBackend {
-		var admitted bool
-		generationLease, admitted = acquireBackend(p.mtlfMLModelBackend, p.mtlfAvailability)
-		if !admitted {
+		if p.mtlfMLModelBackend == nil {
 			p.mlModelMu.Unlock()
 			return nil, mlModelUnavailableProblem()
 		}
 	}
 	p.mlModelMu.Unlock()
-	if generationLease != nil {
-		defer generationLease.Release()
-	}
 	switch route.Destination {
 	case nwdaf_context.MLModelRoutePartyMTLFBackend:
 		response, err = p.mtlfMLModelBackend.DeliverMLModelMonitorNotification(
@@ -1207,9 +1131,8 @@ func (p *Processor) HandleMLModelMonitorNotification(
 			body,
 		)
 		if err != nil {
-			return nil, p.mlModelBackendProblem(err, p.mtlfAvailability)
+			return nil, mlModelBackendProblem(err)
 		}
-		p.mtlfAvailability.Refresh()
 	case nwdaf_context.MLModelRoutePartyExternal:
 		response, err = backend.ExecuteStandardRequest(
 			requestContext,
@@ -1270,7 +1193,6 @@ func (p *Processor) HandleReplaceMLModelMonitorSubscription(
 		return nil, mlModelInternalProblem("could not reserve ML Model Monitor replacement")
 	}
 	isPeer := route.PeerRoute.SelectedTarget != nil
-	var generationLease *backend.GenerationLease
 	if isPeer {
 		if p.mlModelPeerConsumer == nil {
 			restoreActiveMLModelRoute(&route.PeerRoute)
@@ -1279,9 +1201,7 @@ func (p *Processor) HandleReplaceMLModelMonitorSubscription(
 			return nil, mlModelUnavailableProblem()
 		}
 	} else {
-		var admitted bool
-		generationLease, admitted = acquireBackend(p.anlfMLModelBackend, p.anlfAvailability)
-		if !admitted {
+		if p.anlfMLModelBackend == nil {
 			restoreActiveMLModelRoute(&route.PeerRoute)
 			nwdafContext.UpdateMLModelMonitorSubscriptionRoute(route)
 			p.mlModelMu.Unlock()
@@ -1300,9 +1220,6 @@ func (p *Processor) HandleReplaceMLModelMonitorSubscription(
 		return nil, malformedMLModelProblem(err)
 	}
 	p.mlModelMu.Unlock()
-	if generationLease != nil {
-		defer generationLease.Release()
-	}
 
 	var response *backend.StandardResponse
 	var operationErr error
@@ -1324,7 +1241,7 @@ func (p *Processor) HandleReplaceMLModelMonitorSubscription(
 		if isPeer {
 			return nil, p.mlModelPeerProblem(operationErr)
 		}
-		return nil, p.mlModelBackendProblem(operationErr, p.anlfAvailability)
+		return nil, mlModelBackendProblem(operationErr)
 	}
 	if response == nil || response.StatusCode != http.StatusOK && response.StatusCode != http.StatusNoContent {
 		p.finishMonitorReplaceFailure(subscriptionID, revision, false)
@@ -1363,9 +1280,6 @@ func (p *Processor) HandleReplaceMLModelMonitorSubscription(
 		return nil, mlModelInternalProblem("could not update ML Model Monitor subscription route")
 	}
 	p.mlModelMu.Unlock()
-	if !isPeer {
-		p.anlfAvailability.Refresh()
-	}
 	return &backend.StandardResponse{
 		StatusCode:  response.StatusCode,
 		ContentType: response.ContentType,
@@ -1435,7 +1349,6 @@ func (p *Processor) HandleDeleteMLModelMonitorSubscription(
 		return nil, mlModelInternalProblem("could not reserve ML Model Monitor subscription deletion")
 	}
 	isPeer := route.PeerRoute.SelectedTarget != nil
-	var generationLease *backend.GenerationLease
 	if isPeer {
 		if p.mlModelPeerConsumer == nil {
 			restoreActiveMLModelRoute(&route.PeerRoute)
@@ -1444,9 +1357,7 @@ func (p *Processor) HandleDeleteMLModelMonitorSubscription(
 			return nil, mlModelUnavailableProblem()
 		}
 	} else {
-		var admitted bool
-		generationLease, admitted = acquireBackend(p.anlfMLModelBackend, p.anlfAvailability)
-		if !admitted {
+		if p.anlfMLModelBackend == nil {
 			restoreActiveMLModelRoute(&route.PeerRoute)
 			nwdafContext.UpdateMLModelMonitorSubscriptionRoute(route)
 			p.mlModelMu.Unlock()
@@ -1454,9 +1365,6 @@ func (p *Processor) HandleDeleteMLModelMonitorSubscription(
 		}
 	}
 	p.mlModelMu.Unlock()
-	if generationLease != nil {
-		defer generationLease.Release()
-	}
 
 	var response *backend.StandardResponse
 	var operationErr error
@@ -1504,9 +1412,6 @@ func (p *Processor) HandleDeleteMLModelMonitorSubscription(
 	p.mlModelMu.Unlock()
 
 	if terminal {
-		if !isPeer {
-			p.anlfAvailability.Refresh()
-		}
 		if missingDestination || response == nil || response.StatusCode == http.StatusNotFound {
 			return noContentMLModelResponse(), nil
 		}
@@ -1516,7 +1421,7 @@ func (p *Processor) HandleDeleteMLModelMonitorSubscription(
 		if isPeer {
 			return nil, p.mlModelPeerProblem(operationErr)
 		}
-		return nil, p.mlModelBackendProblem(operationErr, p.anlfAvailability)
+		return nil, mlModelBackendProblem(operationErr)
 	}
 	return nil, mlModelBadGatewayProblem("ML Model Monitor destination returned an invalid delete response")
 }
@@ -1543,47 +1448,26 @@ func (p *Processor) publicResourceLocation(prefix, collection, resourceID string
 	return fmt.Sprintf("%s%s/%s/%s", config.GetSbiUri(), prefix, collection, resourceID)
 }
 
-func validateOutboundMLModelCallbackRoute(
-	route nwdaf_context.MLModelPeerRoute,
-	availability backendAvailability,
-) *models.ProblemDetails {
+func validateOutboundMLModelCallbackRoute(route nwdaf_context.MLModelPeerRoute) *models.ProblemDetails {
 	if route.Direction != nwdaf_context.MLModelRouteDirectionOutbound ||
 		route.SelectedTarget == nil {
 		return malformedMLModelProblem(errors.New(
 			"callback resource does not identify an outbound peer route",
 		))
 	}
-	if !mlModelRouteAcceptsCallback(route) ||
-		availability == nil ||
-		!availability.Usable() {
-		return mlModelUnavailableProblem()
-	}
-	provider, ok := availability.(interface{ Snapshot() backend.Snapshot })
-	if !ok {
-		return mlModelUnavailableProblem()
-	}
-	snapshot := provider.Snapshot()
-	if route.ProcessGeneration == "" ||
-		snapshot.ProcessInstanceID == "" ||
-		snapshot.ProcessInstanceID != route.ProcessGeneration {
+	if !mlModelRouteAcceptsCallback(route) {
 		return mlModelUnavailableProblem()
 	}
 	return nil
 }
 
-func (p *Processor) mlModelBackendProblem(
-	err error,
-	availability backendAvailability,
-) *models.ProblemDetails {
+func mlModelBackendProblem(err error) *models.ProblemDetails {
 	var standardError *backend.StandardError
 	if errors.As(err, &standardError) {
 		return standardError.StandardProblemDetails()
 	}
 	var transportError *backend.TransportError
 	if errors.As(err, &transportError) {
-		if availability != nil {
-			availability.MarkUnavailable("transport")
-		}
 		return mlModelUnavailableProblem()
 	}
 	var contractError *backend.ContractError

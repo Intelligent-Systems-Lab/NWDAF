@@ -18,16 +18,13 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/google/uuid"
 	"golang.org/x/net/http2"
 	"golang.org/x/net/http2/h2c"
 
-	"github.com/free5gc/nwdaf/internal/backend"
 	"github.com/free5gc/nwdaf/internal/logger"
 	"github.com/free5gc/nwdaf/internal/sbi/consumer"
 	"github.com/free5gc/nwdaf/pkg/factory"
@@ -91,87 +88,7 @@ func TestNewAppDoesNotRequireRunningBackends(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewApp() error = %v", err)
 	}
-	if app.anlfAvailability == nil || app.mtlfAvailability == nil {
-		t.Fatal("configured backend availability trackers were not constructed")
-	}
 	app.Terminate()
-}
-
-func TestNewAppOwnsOneFreshProcessInstanceIDPerLifetime(t *testing.T) {
-	cfg := newFreeLifecycleTestConfig(t)
-	cfg.Configuration.NfInstanceID = "11111111-1111-4111-8111-111111111111"
-	first, err := NewApp(context.Background(), cfg)
-	if err != nil {
-		t.Fatalf("first NewApp() error = %v", err)
-	}
-	firstID := first.processInstanceID
-	parsedFirstID, err := uuid.Parse(firstID)
-	if err != nil {
-		t.Fatalf("first processInstanceID = %q: %v", firstID, err)
-	}
-	if parsedFirstID.Version() != 4 || parsedFirstID.String() != firstID {
-		t.Fatalf("first processInstanceID is not canonical UUIDv4: %q", firstID)
-	}
-	firstNFID := first.nwdafCtx.NfId
-	first.Terminate()
-
-	second, err := NewApp(context.Background(), cfg)
-	if err != nil {
-		t.Fatalf("second NewApp() error = %v", err)
-	}
-	defer second.Terminate()
-	if second.processInstanceID == firstID {
-		t.Fatalf("new app reused processInstanceID %q", firstID)
-	}
-	if second.nwdafCtx.NfId != firstNFID {
-		t.Fatalf(
-			"stable nfInstanceId changed: first=%q second=%q",
-			firstNFID,
-			second.nwdafCtx.NfId,
-		)
-	}
-}
-
-func TestBackendMonitorsRunIndependentlyAndStopWithAppContext(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	startedAnlf := make(chan struct{})
-	startedMtlf := make(chan struct{})
-	var anlfOnce sync.Once
-	var mtlfOnce sync.Once
-	app := &NwdafApp{ctx: ctx, cancel: cancel}
-	app.anlfAvailability = backend.NewAvailabilityMonitor(func(context.Context) (backend.ProbeResult, error) {
-		anlfOnce.Do(func() { close(startedAnlf) })
-		return backend.ProbeResult{ProcessInstanceID: "anlf-process", Ready: true}, nil
-	})
-	app.mtlfAvailability = backend.NewAvailabilityMonitor(func(context.Context) (backend.ProbeResult, error) {
-		mtlfOnce.Do(func() { close(startedMtlf) })
-		return backend.ProbeResult{ProcessInstanceID: "mtlf-process", Ready: true}, nil
-	})
-
-	app.startBackendAvailabilityMonitors()
-	select {
-	case <-startedAnlf:
-	case <-time.After(time.Second):
-		t.Fatal("AnLF backend monitor did not probe")
-	}
-	select {
-	case <-startedMtlf:
-	case <-time.After(time.Second):
-		t.Fatal("MTLF backend monitor did not probe")
-	}
-	deadline := time.Now().Add(time.Second)
-	for time.Now().Before(deadline) && (!app.anlfAvailability.Usable() || !app.mtlfAvailability.Usable()) {
-		time.Sleep(time.Millisecond)
-	}
-	if !app.anlfAvailability.Usable() || !app.mtlfAvailability.Usable() {
-		t.Fatalf(
-			"monitor snapshots: AnLF=%+v MTLF=%+v",
-			app.anlfAvailability.Snapshot(),
-			app.mtlfAvailability.Snapshot(),
-		)
-	}
-	cancel()
-	waitForWaitGroup(t, &app.wg)
 }
 
 func TestStartOwnedServersStartsAndStopsHttpsSbiListener(t *testing.T) {

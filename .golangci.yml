@@ -502,25 +502,6 @@ linters:
       # G2: duplicated handler bodies; route-table handlers are replaced by role forwarding.
       - path: ^internal/sbi/processor/ml_model\.go$
         linters: [dupl]
-      # G1: over 80 lines or 50 statements; backend reset is deleted.
-      - path: ^internal/sbi/processor/ml_model_backend_reset\.go$
-        linters: [funlen]
-        text: 'Function ''(ResetMLModelBackendGeneration)'' '
-      # G1: complexity over 15; backend reset is deleted.
-      - path: ^internal/sbi/processor/ml_model_backend_reset\.go$
-        linters: [gocyclo]
-        text: 'of func `(\(\*?\w+\)\.)?(ResetMLModelBackendGeneration)`'
-      # G1: duplicated handler bodies; backend reset is deleted.
-      - path: ^internal/sbi/processor/ml_model_backend_reset\.go$
-        linters: [dupl]
-      # G1: over 80 lines or 50 statements; backend reset is deleted.
-      - path: ^internal/sbi/processor/ml_model_backend_reset_test\.go$
-        linters: [funlen]
-        text: 'Function ''(TestResetMTLFGenerationClearsProviderAndConsumerRelationships)'' '
-      # G1: complexity over 15; backend reset is deleted.
-      - path: ^internal/sbi/processor/ml_model_backend_reset_test\.go$
-        linters: [gocyclo]
-        text: 'of func `(\(\*?\w+\)\.)?(TestResetMTLFGenerationClearsProviderAndConsumerRelationships)`'
       # G2: over 80 lines or 50 statements; route-table handlers are replaced by role forwarding.
       - path: ^internal/sbi/processor/ml_model_peer\.go$
         linters: [funlen]

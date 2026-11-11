@@ -52,7 +52,6 @@ func (p *Processor) handleCreateRemoteMLModelProvision(
 				SelectedTarget:    copySelectedTarget(target),
 				LifecycleState:    nwdaf_context.MLModelRouteCreating,
 				OperationRevision: revision,
-				ProcessGeneration: p.backendGeneration(p.anlfAvailability),
 			},
 			Initiator:                  nwdaf_context.MLModelRoutePartyAnLFBackend,
 			Destination:                nwdaf_context.MLModelRoutePartyAnLFBackend,
@@ -139,7 +138,6 @@ func (p *Processor) handleCreateRemoteMLModelMonitorRegistration(
 				SelectedTarget:    copySelectedTarget(target),
 				LifecycleState:    nwdaf_context.MLModelRouteCreating,
 				OperationRevision: revision,
-				ProcessGeneration: p.backendGeneration(p.anlfAvailability),
 			},
 			Initiator: nwdaf_context.MLModelRoutePartyAnLFBackend,
 		},
@@ -236,7 +234,6 @@ func (p *Processor) handleCreateRemoteMLModelMonitorSubscription(
 				SelectedTarget:    copySelectedTarget(target),
 				LifecycleState:    nwdaf_context.MLModelRouteCreating,
 				OperationRevision: revision,
-				ProcessGeneration: p.backendGeneration(p.mtlfAvailability),
 			},
 			OwnerRegistrationID:        normalizedOwnerID,
 			Destination:                nwdaf_context.MLModelRoutePartyMTLFBackend,
@@ -354,13 +351,6 @@ func peerResourceIDHint(location string) string {
 func copySelectedTarget(target backend.SelectedTarget) *backend.SelectedTarget {
 	copied := target
 	return &copied
-}
-
-func (p *Processor) backendGeneration(availability backendAvailability) string {
-	if availability == nil {
-		return ""
-	}
-	return availability.Snapshot().ProcessInstanceID
 }
 
 func (p *Processor) mlModelPeerProblem(err error) *models.ProblemDetails {
@@ -572,7 +562,6 @@ func (p *Processor) finishFailedPeerMonitorCreate(
 func (p *Processor) markPeerRoutePendingCleanupLocked(route *nwdaf_context.MLModelPeerRoute) {
 	route.OperationRevision = p.nextMLModelOperationRevisionLocked()
 	route.LifecycleState = nwdaf_context.MLModelRoutePendingCleanup
-	route.ProcessGeneration = ""
 	route.CleanupAttempts = 1
 	route.NextCleanupAt = time.Now().Add(peerCleanupRetryDelay(route.CleanupAttempts))
 }
@@ -771,23 +760,13 @@ func (p *Processor) reconcilePendingTrainingCleanup(
 	var response *backend.StandardResponse
 	var err error
 	if inboundTermination {
-		currentGeneration := p.backendGeneration(p.mtlfAvailability)
-		if route.PeerRoute.ProcessGeneration != "" && currentGeneration != "" &&
-			route.PeerRoute.ProcessGeneration != currentGeneration {
-			response = &backend.StandardResponse{StatusCode: http.StatusNotFound}
+		if p.mtlfMLModelBackend == nil {
+			err = errors.New("MTLF backend is unavailable")
 		} else {
-			lease, admitted := acquireBackend(p.mtlfMLModelBackend, p.mtlfAvailability)
-			if admitted {
-				if lease != nil {
-					defer lease.Release()
-				}
-				response, err = p.mtlfMLModelBackend.DeleteMLModelTrainingSubscription(
-					ctx,
-					route.SubscriptionID,
-				)
-			} else {
-				err = errors.New("MTLF backend is unavailable")
-			}
+			response, err = p.mtlfMLModelBackend.DeleteMLModelTrainingSubscription(
+				ctx,
+				route.SubscriptionID,
+			)
 		}
 	} else {
 		response, err = p.mlModelPeerConsumer.DeletePeerMLModelTraining(
@@ -816,9 +795,8 @@ func (p *Processor) reconcilePendingTrainingCleanup(
 			if inboundTermination {
 				nwdafContext.TombstoneMLModelResource(
 					nwdaf_context.MLModelDeletionRecord{
-						ResourceID:        route.SubscriptionID,
-						ProcessGeneration: route.PeerRoute.ProcessGeneration,
-						CleanupAttempted:  true,
+						ResourceID:       route.SubscriptionID,
+						CleanupAttempted: true,
 					},
 					nwdaf_context.MLModelResourceTrainingSubscription,
 				)
@@ -892,4 +870,19 @@ func logPeerCleanupFailure(
 		operation,
 		cleanupStatus(response),
 	)
+}
+
+func cleanupResponseAccepted(response *backend.StandardResponse, err error) bool {
+	if peerMissing(err) {
+		return true
+	}
+	return err == nil && response != nil &&
+		(response.StatusCode == http.StatusNoContent || response.StatusCode == http.StatusNotFound)
+}
+
+func cleanupStatus(response *backend.StandardResponse) int {
+	if response == nil {
+		return 0
+	}
+	return response.StatusCode
 }

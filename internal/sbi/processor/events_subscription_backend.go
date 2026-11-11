@@ -26,7 +26,6 @@ func (p *Processor) createBackendSubscription(
 	}
 	response, subscriptionID, err := p.eventsBackend.CreateEventsSubscription(requestCtx, backendRequest)
 	if err != nil {
-		p.recordEventsBackendFailure(err)
 		return nil, "", eventsSubscriptionBackendProblem(err)
 	}
 	if response == nil || subscriptionID == "" {
@@ -38,7 +37,6 @@ func (p *Processor) createBackendSubscription(
 		SubscriptionID:          subscriptionID,
 		ExternalNotificationURI: req.NotificationURI,
 		AcceptedSubscription:    accepted,
-		ProcessGeneration:       p.backendGeneration(p.eventsAvailability),
 	}
 	ctx := nwdaf_context.GetSelf()
 	if ctx == nil || !ctx.AddAnalyticsSubscriptionRoute(route) {
@@ -54,9 +52,6 @@ func (p *Processor) createBackendSubscription(
 			Title:  http.StatusText(http.StatusInternalServerError),
 			Detail: "could not record the analytics subscription route",
 		}
-	}
-	if p.eventsAvailability != nil {
-		p.eventsAvailability.Refresh()
 	}
 
 	externalResponse := accepted
@@ -90,7 +85,6 @@ func (p *Processor) replaceBackendSubscription(
 		backendRequest,
 	)
 	if err != nil {
-		p.recordEventsBackendFailure(err)
 		return nil, eventsSubscriptionBackendProblem(err)
 	}
 	if response == nil {
@@ -102,16 +96,12 @@ func (p *Processor) replaceBackendSubscription(
 		SubscriptionID:          subscriptionID,
 		ExternalNotificationURI: req.NotificationURI,
 		AcceptedSubscription:    accepted,
-		ProcessGeneration:       p.backendGeneration(p.eventsAvailability),
 	}) {
 		return nil, &models.ProblemDetails{
 			Status: http.StatusInternalServerError,
 			Title:  http.StatusText(http.StatusInternalServerError),
 			Detail: "could not update the analytics subscription route",
 		}
-	}
-	if p.eventsAvailability != nil {
-		p.eventsAvailability.Refresh()
 	}
 
 	externalResponse := accepted
@@ -132,7 +122,6 @@ func (p *Processor) deleteBackendSubscription(subscriptionID string) *models.Pro
 		return subscriptionNotFoundProblem(subscriptionID)
 	}
 	if err := p.eventsBackend.DeleteEventsSubscription(p.nwdaf.CancelContext(), subscriptionID); err != nil {
-		p.recordEventsBackendFailure(err)
 		return eventsSubscriptionBackendProblem(err)
 	}
 	if !ctx.DeleteAnalyticsSubscriptionRoute(subscriptionID) {
@@ -141,9 +130,6 @@ func (p *Processor) deleteBackendSubscription(subscriptionID string) *models.Pro
 			Title:  http.StatusText(http.StatusInternalServerError),
 			Detail: "could not remove the analytics subscription route",
 		}
-	}
-	if p.eventsAvailability != nil {
-		p.eventsAvailability.Refresh()
 	}
 	logger.ProcLog.Infof("DeleteSubscription: routed sub=%s to AnLF backend", subscriptionID)
 	return nil
@@ -181,20 +167,6 @@ func eventsSubscriptionBackendProblem(err error) *models.ProblemDetails {
 		}
 	}
 	return analyticsRuntimeUnavailableProblem()
-}
-
-func (p *Processor) recordEventsBackendFailure(err error) {
-	if err == nil || p.eventsAvailability == nil || errors.Is(err, context.Canceled) {
-		return
-	}
-	var statusError interface{ HTTPStatusCode() int }
-	if errors.As(err, &statusError) {
-		status := statusError.HTTPStatusCode()
-		if status >= http.StatusBadRequest && status < http.StatusInternalServerError {
-			return
-		}
-	}
-	p.eventsAvailability.MarkUnavailable("operation_failure")
 }
 
 func subscriptionNotFoundProblem(subscriptionID string) *models.ProblemDetails {
