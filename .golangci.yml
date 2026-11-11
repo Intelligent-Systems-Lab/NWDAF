@@ -163,7 +163,7 @@ linters:
         internal-compat:
           list-mode: lax
           files:
-            - "**/internal/compat/*.go"
+            - "**/internal/compat/**/*.go"
           deny:
             - pkg: github.com/free5gc/nwdaf/pkg/service
             - pkg: github.com/free5gc/nwdaf/pkg/app
