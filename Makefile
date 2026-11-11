@@ -24,6 +24,8 @@ test:
 
 lint:
 	golangci-lint run ./...
+	go run scripts/structure_check.go
+	scripts/check_deadcode.sh
 
 lint-fix:
 	golangci-lint run --fix ./...

@@ -1,0 +1,11 @@
+# Unreachable functions from `deadcode ./cmd/...` (no -test). One entry per
+# line as "<file>: <function>", with the reason above it. Remove an entry when
+# the function is deleted or reachable; check_deadcode.sh fails on stale entries.
+
+# G4: candidate.go is deleted with the candidate validation.
+internal/compat/mlmodeltraining/candidate.go: StripCandidatePatchOperations
+# none: only tests call it; production uses InitWithNFInstanceID.
+internal/context/context.go: Init
+# G3: consumer is rewritten as the single outbound transport; the discovery client cache is only used by tests.
+internal/sbi/consumer/nrf_service.go: NrfService.getNFDiscoveryClient
+internal/sbi/consumer/nrf_service.go: rawDiscoveryCaptureTransport.RoundTrip
