@@ -9,7 +9,6 @@ import (
 	"log"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -19,7 +18,6 @@ import (
 	"golang.org/x/net/http2"
 	"golang.org/x/net/http2/h2c"
 
-	"github.com/free5gc/nwdaf/internal/backend"
 	compatnrf "github.com/free5gc/nwdaf/internal/compat/nrf"
 	nwdaf_context "github.com/free5gc/nwdaf/internal/context"
 	"github.com/free5gc/openapi/models"
@@ -28,7 +26,6 @@ import (
 const (
 	testNFInstanceID    = "11111111-1111-4111-8111-111111111111"
 	testAccessTokenPath = "/oauth2/token"
-	testNFDiscoveryPath = "/nnrf-disc/v1/nf-instances"
 )
 
 func TestRegisterNFInstanceCreatedUsesGeneratedContract(t *testing.T) {
@@ -67,6 +64,11 @@ func TestRegisterNFInstanceCreatedUsesGeneratedContract(t *testing.T) {
 	if !result.RemoteRegistered || result.HeartBeatTimer != 10 {
 		t.Fatalf("RegistrationResult = %+v, want remote registration and heartbeat metadata", result)
 	}
+	assertRegisteredProfile(t, &received)
+}
+
+func assertRegisteredProfile(t *testing.T, received *models.NrfNfManagementNfProfile) {
+	t.Helper()
 	if received.NfInstanceId != testNFInstanceID ||
 		received.NfType != models.NrfNfManagementNfType_NWDAF {
 		t.Fatalf("received profile identity = %q/%q", received.NfInstanceId, received.NfType)
@@ -592,24 +594,7 @@ func TestDeregisterNFInstanceObtainsAccessTokenWhenOAuth2Required(t *testing.T) 
 			if r.Method != http.MethodPost {
 				t.Errorf("access token method = %s, want POST", r.Method)
 			}
-			if err := r.ParseForm(); err != nil {
-				t.Errorf("parse access token form: %v", err)
-			}
-			wantForm := map[string]string{
-				"grant_type":   "client_credentials",
-				"nfInstanceId": testNFInstanceID,
-				"nfType":       string(models.NrfNfManagementNfType_NWDAF),
-				"targetNfType": string(models.NrfNfManagementNfType_NRF),
-				"scope":        string(models.ServiceName_NNRF_NFM),
-			}
-			for key, want := range wantForm {
-				if got := r.Form.Get(key); got != want {
-					t.Errorf("access token form %s = %q, want %q", key, got, want)
-				}
-			}
-			if got := r.Form.Get("targetNfInstanceId"); got != "" {
-				t.Errorf("targetNfInstanceId = %q, want omitted", got)
-			}
+			checkNFMAccessTokenForm(t, r)
 			w.Header().Set("Content-Type", "application/json")
 			if err := json.NewEncoder(w).Encode(models.NrfAccessTokenAccessTokenRsp{
 				AccessToken: "protected-token",
@@ -641,6 +626,28 @@ func TestDeregisterNFInstanceObtainsAccessTokenWhenOAuth2Required(t *testing.T) 
 	}
 	if len(requests) != 2 || requests[0] != "token" || requests[1] != "deregister" {
 		t.Fatalf("request order = %v, want [token deregister]", requests)
+	}
+}
+
+func checkNFMAccessTokenForm(t *testing.T, r *http.Request) {
+	t.Helper()
+	if err := r.ParseForm(); err != nil {
+		t.Errorf("parse access token form: %v", err)
+	}
+	wantForm := map[string]string{
+		"grant_type":   "client_credentials",
+		"nfInstanceId": testNFInstanceID,
+		"nfType":       string(models.NrfNfManagementNfType_NWDAF),
+		"targetNfType": string(models.NrfNfManagementNfType_NRF),
+		"scope":        string(models.ServiceName_NNRF_NFM),
+	}
+	for key, want := range wantForm {
+		if got := r.Form.Get(key); got != want {
+			t.Errorf("access token form %s = %q, want %q", key, got, want)
+		}
+	}
+	if got := r.Form.Get("targetNfInstanceId"); got != "" {
+		t.Errorf("targetNfInstanceId = %q, want omitted", got)
 	}
 }
 
@@ -800,422 +807,6 @@ func TestAccessTokenRequestCanceledBeforeDispatch(t *testing.T) {
 	}
 }
 
-func TestDiscoverSmfProfilesReturnsCompleteSearchResultWithoutSelecting(t *testing.T) {
-	var receivedQuery url.Values
-	want := models.SearchResult{
-		ValidityPeriod: 77,
-		NfInstances: []models.NrfNfDiscoveryNfProfile{
-			discoveryProfile(discoveryService("http://smf-a.example", models.NfServiceStatus_REGISTERED)),
-			discoveryProfile(discoveryService("http://smf-b.example", models.NfServiceStatus_SUSPENDED)),
-		},
-	}
-	server := newH2CTestServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
-		receivedQuery = request.URL.Query()
-		writeDiscoveryResponse(t, w, want)
-	}))
-	defer server.Close()
-
-	result, err := newTestNrfService().DiscoverSmfProfiles(
-		context.Background(),
-		newNFManagementTestContext(t, server.URL),
-	)
-	if err != nil {
-		t.Fatalf("DiscoverSmfProfiles() error = %v", err)
-	}
-	if result.ValidityPeriod != want.ValidityPeriod || len(result.NfInstances) != 2 {
-		t.Fatalf("SearchResult = %+v", result)
-	}
-	if receivedQuery.Get("target-nf-type") != string(models.NrfNfManagementNfType_SMF) ||
-		receivedQuery.Get("requester-nf-type") != string(models.NrfNfManagementNfType_NWDAF) ||
-		receivedQuery.Get("requester-nf-instance-id") != testNFInstanceID ||
-		receivedQuery.Get("service-names") != string(models.ServiceName_NSMF_EVENT_EXPOSURE) {
-		t.Fatalf("discovery query = %v", receivedQuery)
-	}
-}
-
-func TestDiscoverNFInstancesCachesIdenticalAdrfQuery(t *testing.T) {
-	var requests atomic.Int32
-	server := newH2CTestServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
-		requests.Add(1)
-		if request.URL.Query().Get("target-nf-type") != "ADRF" ||
-			request.URL.Query().Get("service-names") != "nadrf-datamanagement" {
-			t.Errorf("discovery query = %v", request.URL.Query())
-		}
-		writeDiscoveryResponse(t, w, models.SearchResult{
-			ValidityPeriod: 60,
-			NfInstances:    []models.NrfNfDiscoveryNfProfile{},
-		})
-	}))
-	defer server.Close()
-	service := newTestNrfService()
-	query := backend.NFDiscoveryQuery{
-		TargetNFType:    models.NrfNfManagementNfType("ADRF"),
-		RequesterNFType: models.NrfNfManagementNfType_NWDAF,
-		ServiceNames:    []models.ServiceName{models.ServiceName("nadrf-datamanagement")},
-	}
-	nwdafCtx := newNFManagementTestContext(t, server.URL)
-
-	for range 2 {
-		result, err := service.DiscoverNFInstances(context.Background(), nwdafCtx, query)
-		if err != nil {
-			t.Fatalf("DiscoverNFInstances() error = %v", err)
-		}
-		if result.NfInstances == nil || result.ValidityPeriod <= 0 {
-			t.Fatalf("SearchResult = %+v", result)
-		}
-	}
-	if requests.Load() != 1 {
-		t.Fatalf("NRF requests = %d, want 1", requests.Load())
-	}
-}
-
-func TestDiscoverNFInstancesReturnsRemainingValidityAndRefreshesAfterExpiry(t *testing.T) {
-	var requests atomic.Int32
-	server := newH2CTestServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		requests.Add(1)
-		writeDiscoveryResponse(t, w, models.SearchResult{
-			ValidityPeriod: 60,
-			NfInstances:    []models.NrfNfDiscoveryNfProfile{},
-		})
-	}))
-	defer server.Close()
-	now := time.Date(2026, 7, 24, 0, 0, 0, 0, time.UTC)
-	service := newTestNrfService()
-	service.now = func() time.Time { return now }
-	query := backend.NFDiscoveryQuery{
-		TargetNFType:    models.NrfNfManagementNfType("ADRF"),
-		RequesterNFType: models.NrfNfManagementNfType_NWDAF,
-		ServiceNames:    []models.ServiceName{models.ServiceName("nadrf-datamanagement")},
-	}
-	nwdafCtx := newNFManagementTestContext(t, server.URL)
-
-	first, err := service.DiscoverNFInstances(context.Background(), nwdafCtx, query)
-	if err != nil || first.ValidityPeriod != 60 {
-		t.Fatalf("first result=%+v error=%v", first, err)
-	}
-	now = now.Add(10 * time.Second)
-	second, err := service.DiscoverNFInstances(context.Background(), nwdafCtx, query)
-	if err != nil || second.ValidityPeriod != 50 {
-		t.Fatalf("cached result=%+v error=%v", second, err)
-	}
-	now = now.Add(51 * time.Second)
-	third, err := service.DiscoverNFInstances(context.Background(), nwdafCtx, query)
-	if err != nil || third.ValidityPeriod != 60 {
-		t.Fatalf("refreshed result=%+v error=%v", third, err)
-	}
-	if requests.Load() != 2 {
-		t.Fatalf("NRF requests = %d, want 2", requests.Load())
-	}
-}
-
-func TestDiscoverNFInstancesDoesNotCacheExplicitZeroValidity(t *testing.T) {
-	var requests atomic.Int32
-	server := newH2CTestServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		requests.Add(1)
-		w.Header().Set("Content-Type", "application/json")
-		if _, err := w.Write([]byte(`{"validityPeriod":0,"nfInstances":[]}`)); err != nil {
-			t.Errorf("write discovery response: %v", err)
-		}
-	}))
-	defer server.Close()
-	service := newTestNrfService()
-	query := backend.NFDiscoveryQuery{
-		TargetNFType:    models.NrfNfManagementNfType("ADRF"),
-		RequesterNFType: models.NrfNfManagementNfType_NWDAF,
-		ServiceNames:    []models.ServiceName{models.ServiceName("nadrf-datamanagement")},
-	}
-	nwdafCtx := newNFManagementTestContext(t, server.URL)
-
-	for range 2 {
-		if _, err := service.DiscoverNFInstances(context.Background(), nwdafCtx, query); err != nil {
-			t.Fatalf("DiscoverNFInstances() error = %v", err)
-		}
-	}
-	if requests.Load() != 2 {
-		t.Fatalf("NRF requests = %d, want 2", requests.Load())
-	}
-}
-
-func TestDiscoverNFInstancesPreservesUnknownFieldsOnCacheHit(t *testing.T) {
-	var requests atomic.Int32
-	server := newH2CTestServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		requests.Add(1)
-		w.Header().Set("Content-Type", "application/json")
-		if _, err := w.Write([]byte(`{
-			"validityPeriod":60,
-			"nfInstances":[],
-			"ignoredQueryParams":["data-storage-ind"],
-			"release18Extension":{"enabled":true}
-		}`)); err != nil {
-			t.Errorf("write discovery response: %v", err)
-		}
-	}))
-	defer server.Close()
-	service := newTestNrfService()
-	query := backend.NFDiscoveryQuery{
-		TargetNFType:    models.NrfNfManagementNfType("ADRF"),
-		RequesterNFType: models.NrfNfManagementNfType_NWDAF,
-		ServiceNames:    []models.ServiceName{models.ServiceName("nadrf-datamanagement")},
-	}
-	nwdafCtx := newNFManagementTestContext(t, server.URL)
-
-	for range 2 {
-		result, err := service.DiscoverNFInstances(context.Background(), nwdafCtx, query)
-		if err != nil {
-			t.Fatalf("DiscoverNFInstances() error = %v", err)
-		}
-		payload, err := json.Marshal(result)
-		if err != nil {
-			t.Fatalf("marshal result: %v", err)
-		}
-		var envelope map[string]json.RawMessage
-		decodeErr := json.Unmarshal(payload, &envelope)
-		if decodeErr != nil {
-			t.Fatalf("decode result: %v", decodeErr)
-		}
-		if envelope["ignoredQueryParams"] == nil || envelope["release18Extension"] == nil {
-			t.Fatalf("unknown fields were lost: %s", payload)
-		}
-	}
-	if requests.Load() != 1 {
-		t.Fatalf("NRF requests = %d, want 1", requests.Load())
-	}
-}
-
-func TestDiscoverNFInstancesRejectsMissingMandatoryValidity(t *testing.T) {
-	server := newH2CTestServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		if _, err := w.Write([]byte(`{"nfInstances":[]}`)); err != nil {
-			t.Errorf("write discovery response: %v", err)
-		}
-	}))
-	defer server.Close()
-
-	_, err := newTestNrfService().DiscoverNFInstances(
-		context.Background(),
-		newNFManagementTestContext(t, server.URL),
-		backend.NFDiscoveryQuery{
-			TargetNFType:    models.NrfNfManagementNfType("ADRF"),
-			RequesterNFType: models.NrfNfManagementNfType_NWDAF,
-			ServiceNames:    []models.ServiceName{models.ServiceName("nadrf-datamanagement")},
-		},
-	)
-	if err == nil || !strings.Contains(err.Error(), "validityPeriod is missing") {
-		t.Fatalf("DiscoverNFInstances() error = %v", err)
-	}
-}
-
-func TestDiscoverNFInstancesPreservesRelease18ProfilesAndQuery(t *testing.T) {
-	t.Parallel()
-
-	var received url.Values
-	server := newH2CTestServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
-		received = request.URL.Query()
-		w.Header().Set("Content-Type", "application/json")
-		if _, err := w.Write([]byte(`{
-			"validityPeriod":60,
-			"nfInstances":[{
-				"nfInstanceId":"33333333-3333-4333-8333-333333333333",
-				"nfType":"NWDAF",
-				"nfStatus":"REGISTERED",
-				"nwdafInfo":{
-					"mlAnalyticsList":[{
-						"mlAnalyticsIds":["UE_COMMUNICATION"],
-						"mlModelInterInfo":{"vendorList":["001122"]},
-						"flCapabilityType":"FL_SERVER"
-					}]
-				}
-			}],
-			"nrfSupportedFeatures":"800010000"
-		}`)); err != nil {
-			t.Errorf("write discovery response: %v", err)
-		}
-	}))
-	defer server.Close()
-
-	result, err := newTestNrfService().DiscoverNFInstances(
-		context.Background(),
-		newNFManagementTestContext(t, server.URL),
-		backend.NFDiscoveryQuery{
-			TargetNFType:    models.NrfNfManagementNfType_NWDAF,
-			RequesterNFType: models.NrfNfManagementNfType_NWDAF,
-			ServiceNames:    []models.ServiceName{models.ServiceName_NNWDAF_MLMODELPROVISION},
-			MLAnalyticsInfoList: []compatnrf.MLAnalyticsInfo{{
-				MLAnalyticsIDs: []models.NwdafEvent{models.NwdafEvent_UE_COMMUNICATION},
-				MLModelInteroperabilityInfo: &compatnrf.MLModelInteroperabilityInfo{
-					VendorList: []string{"001122"},
-				},
-			}},
-		},
-	)
-	if err != nil {
-		t.Fatalf("DiscoverNFInstances() error = %v", err)
-	}
-	if received.Get("requester-nf-instance-id") != testNFInstanceID ||
-		received.Get("ml-analytics-info-list") !=
-			`[{"mlAnalyticsIds":["UE_COMMUNICATION"],"mlModelInterInfo":{"vendorList":["001122"]}}]` {
-		t.Fatalf("discovery query = %v", received)
-	}
-	profiles := result.CompatibilityProfiles()
-	if len(profiles) != 1 || profiles[0].NwdafInfo == nil ||
-		profiles[0].NwdafInfo.MLAnalyticsList[0].FLCapabilityType !=
-			compatnrf.FLCapabilityTypeServer {
-		t.Fatalf("CompatibilityProfiles() = %#v", profiles)
-	}
-}
-
-func TestDiscoveryCacheKeyCanonicalizesEquivalentMLQueries(t *testing.T) {
-	t.Parallel()
-
-	taiA := models.Tai{PlmnId: &models.PlmnId{Mcc: "466", Mnc: "92"}, Tac: "000001"}
-	taiB := models.Tai{PlmnId: &models.PlmnId{Mcc: "466", Mnc: "92"}, Tac: "000002"}
-	base := backend.NFDiscoveryQuery{
-		TargetNFType:    models.NrfNfManagementNfType_NWDAF,
-		RequesterNFType: models.NrfNfManagementNfType_NWDAF,
-		ServiceNames: []models.ServiceName{
-			models.ServiceName("nnwdaf-mlmodelmonitor"),
-			models.ServiceName_NNWDAF_EVENTSSUBSCRIPTION,
-		},
-		MLAnalyticsInfoList: []compatnrf.MLAnalyticsInfo{{
-			MLAnalyticsIDs:   []models.NwdafEvent{models.NwdafEvent_UE_COMMUNICATION},
-			TrackingAreaList: []models.Tai{taiA, taiB},
-		}},
-	}
-	reordered := base
-	reordered.ServiceNames = []models.ServiceName{
-		models.ServiceName_NNWDAF_EVENTSSUBSCRIPTION,
-		models.ServiceName("nnwdaf-mlmodelmonitor"),
-	}
-	reordered.MLAnalyticsInfoList = []compatnrf.MLAnalyticsInfo{{
-		TrackingAreaList: []models.Tai{taiB, taiA},
-		MLAnalyticsIDs:   []models.NwdafEvent{models.NwdafEvent_UE_COMMUNICATION},
-	}}
-	if discoveryCacheKey(base, "http://nrf.example", testNFInstanceID) !=
-		discoveryCacheKey(reordered, "http://nrf.example/", testNFInstanceID) {
-		t.Fatal("equivalent discovery queries produced different cache keys")
-	}
-	different := base
-	different.MLAnalyticsInfoList = []compatnrf.MLAnalyticsInfo{{
-		MLAnalyticsIDs:   []models.NwdafEvent{models.NwdafEvent_UE_COMMUNICATION},
-		TrackingAreaList: []models.Tai{taiA},
-	}}
-	if discoveryCacheKey(base, "http://nrf.example", testNFInstanceID) ==
-		discoveryCacheKey(different, "http://nrf.example", testNFInstanceID) {
-		t.Fatal("semantically different discovery queries collided")
-	}
-}
-
-func TestNFDiscoveryClientConstructionReusesPerNrfURI(t *testing.T) {
-	service := newTestNrfService()
-	service.httpClientFactory = func(string) (*http.Client, error) {
-		return &http.Client{}, nil
-	}
-
-	first, err := service.getNFDiscoveryClient("http://nrf-a.example")
-	if err != nil {
-		t.Fatalf("first getNFDiscoveryClient() error = %v", err)
-	}
-	second, err := service.getNFDiscoveryClient("http://nrf-a.example")
-	if err != nil {
-		t.Fatalf("second getNFDiscoveryClient() error = %v", err)
-	}
-	other, err := service.getNFDiscoveryClient("https://nrf-b.example")
-	if err != nil {
-		t.Fatalf("other getNFDiscoveryClient() error = %v", err)
-	}
-	if first != second {
-		t.Fatal("same NRF URI returned different NFDiscovery clients")
-	}
-	if first == other {
-		t.Fatal("distinct NRF URIs returned the same NFDiscovery client")
-	}
-	if got := len(service.nfDiscoveryClients); got != 2 {
-		t.Fatalf("NFDiscovery client count = %d, want 2", got)
-	}
-}
-
-func discoveryProfile(service models.NrfNfDiscoveryNfService) models.NrfNfDiscoveryNfProfile {
-	return models.NrfNfDiscoveryNfProfile{
-		NfType:     models.NrfNfManagementNfType_SMF,
-		NfStatus:   models.NrfNfManagementNfStatus_REGISTERED,
-		NfServices: []models.NrfNfDiscoveryNfService{service},
-	}
-}
-
-func discoveryService(apiPrefix string, status models.NfServiceStatus) models.NrfNfDiscoveryNfService {
-	return models.NrfNfDiscoveryNfService{
-		ServiceName:     models.ServiceName_NSMF_EVENT_EXPOSURE,
-		Scheme:          models.UriScheme_HTTP,
-		NfServiceStatus: status,
-		ApiPrefix:       apiPrefix,
-	}
-}
-
-func writeDiscoveryResponse(t *testing.T, w http.ResponseWriter, result models.SearchResult) {
-	t.Helper()
-	w.Header().Set("Content-Type", "application/json")
-	if err := json.NewEncoder(w).Encode(result); err != nil {
-		t.Errorf("encode discovery response: %v", err)
-	}
-}
-
-func newTestNrfService() *NrfService {
-	service := newNrfService()
-	service.initialRetryDelay = time.Millisecond
-	service.maximumRetryDelay = 2 * time.Millisecond
-	return service
-}
-
-func TestValidateCachedSelectedTargetRequiresExactUnexpiredService(t *testing.T) {
-	t.Parallel()
-
-	now := time.Date(2026, time.July, 29, 12, 0, 0, 0, time.UTC)
-	service := newNrfService()
-	service.now = func() time.Time { return now }
-	service.discoveryCache["query"] = cachedDiscovery{
-		result: NFDiscoveryResult{profiles: []compatnrf.NFProfile{{
-			NrfNfManagementNfProfile: models.NrfNfManagementNfProfile{
-				NfInstanceId: testNFInstanceID,
-				NfStatus:     models.NrfNfManagementNfStatus_REGISTERED,
-				NfServices: []models.NrfNfManagementNfService{{
-					ServiceInstanceId: "provision-service",
-					ServiceName:       models.ServiceName("nnwdaf-mlmodelprovision"),
-					Scheme:            models.UriScheme_HTTP,
-					NfServiceStatus:   models.NfServiceStatus_REGISTERED,
-					ApiPrefix:         "http://192.0.2.20:8000",
-				}},
-			},
-		}}},
-		expiresAt: now.Add(time.Minute),
-		usedAt:    now,
-	}
-	target := backend.SelectedTarget{
-		NFInstanceID:        testNFInstanceID,
-		NFServiceInstanceID: "provision-service",
-		ServiceName:         "nnwdaf-mlmodelprovision",
-		APIRoot:             "http://192.0.2.20:8000/",
-		SelectionSource:     backend.SelectionSourceNRF,
-	}
-	if err := service.ValidateCachedSelectedTarget(target); err != nil {
-		t.Fatalf("ValidateCachedSelectedTarget() error = %v", err)
-	}
-
-	target.NFServiceInstanceID = "different-service"
-	if err := service.ValidateCachedSelectedTarget(target); err == nil {
-		t.Fatal("ValidateCachedSelectedTarget() accepted a different service instance")
-	}
-
-	target.NFServiceInstanceID = "provision-service"
-	service.discoveryCache["query"] = cachedDiscovery{
-		result:    service.discoveryCache["query"].result,
-		expiresAt: now,
-		usedAt:    now,
-	}
-	if err := service.ValidateCachedSelectedTarget(target); err == nil {
-		t.Fatal("ValidateCachedSelectedTarget() accepted an expired result")
-	}
-}
-
 func newNFManagementTestContext(t *testing.T, nrfURI string) *nwdaf_context.NWDAFContext {
 	t.Helper()
 	ctx := &nwdaf_context.NWDAFContext{NfId: testNFInstanceID}
@@ -1280,4 +871,11 @@ func writeProblemResponse(t *testing.T, w http.ResponseWriter, statusCode int) {
 	if err := json.NewEncoder(w).Encode(models.ProblemDetails{Status: int32(statusCode)}); err != nil {
 		t.Errorf("encode problem response: %v", err)
 	}
+}
+
+func newTestNrfService() *NrfService {
+	service := newNrfService()
+	service.initialRetryDelay = time.Millisecond
+	service.maximumRetryDelay = 2 * time.Millisecond
+	return service
 }

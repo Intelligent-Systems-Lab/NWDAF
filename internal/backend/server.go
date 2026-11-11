@@ -34,9 +34,8 @@ type Server struct {
 }
 
 // NewServer builds the internal API. nfInstanceID is the NF instance ID that
-// the NWDAF context holds. legacyRoutes registers the per-role backend routes
-// that remain until the standard internal API replaces them.
-func NewServer(cfg *factory.Config, nfInstanceID string, legacyRoutes func(gin.IRoutes)) (*Server, error) {
+// the NWDAF context holds.
+func NewServer(cfg *factory.Config, nfInstanceID string) (*Server, error) {
 	gin.SetMode(gin.ReleaseMode)
 
 	s := &Server{
@@ -46,7 +45,6 @@ func NewServer(cfg *factory.Config, nfInstanceID string, legacyRoutes func(gin.I
 	}
 	s.router.Use(gin.Recovery())
 	s.router.GET("/internal/nwdaf-context", s.HandleGetNwdafContext)
-	legacyRoutes(s.router)
 
 	httpServer, err := httpwrapper.NewHttp2Server(cfg.GetBackendBindingAddr(), "", s.router)
 	if err != nil {

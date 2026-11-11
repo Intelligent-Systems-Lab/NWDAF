@@ -35,21 +35,18 @@ type NwdafMLModelTrainSubsc struct {
 }
 
 type NwdafMLModelTrainSubscPatch struct {
-	NotificationURI              *string                       `json:"notifUri,omitempty"`
-	EventRequest                 *mlmodel.ReportingInformation `json:"eventReq,omitempty"`
-	MLModelInfos                 []mlmodel.MLEventNotification `json:"mLModelInfos,omitempty"`
-	MLModelTrainingInfos         []MLModelTrainInfo            `json:"mLModelTrainInfos,omitempty"`
-	MLPreparationFlag            *bool                         `json:"mLPreFlag,omitempty"`
-	MLAccuracyCheckFlag          *bool                         `json:"mLAccChkFlg,omitempty"`
-	MLTrainingReportInfo         *MLTrainReportInfo            `json:"mLTrainRepInfo,omitempty"`
-	RoundIndicator               *int64                        `json:"roundInd,omitempty"`
-	TargetReportingUE            *models.TargetUeInformation   `json:"tgtRepUe,omitempty"`
-	SkipFLIndicator              *bool                         `json:"skipFlInd,omitempty"`
-	FLTopology                   *FlTopologyNode               `json:"flTopology,omitempty"`
-	RetainedResultRequest        *bool                         `json:"retainedResultReq,omitempty"`
-	flTopologyPresent            bool
-	retainedResultRequestPresent bool
-	rawBody                      json.RawMessage
+	NotificationURI       *string                       `json:"notifUri,omitempty"`
+	EventRequest          *mlmodel.ReportingInformation `json:"eventReq,omitempty"`
+	MLModelInfos          []mlmodel.MLEventNotification `json:"mLModelInfos,omitempty"`
+	MLModelTrainingInfos  []MLModelTrainInfo            `json:"mLModelTrainInfos,omitempty"`
+	MLPreparationFlag     *bool                         `json:"mLPreFlag,omitempty"`
+	MLAccuracyCheckFlag   *bool                         `json:"mLAccChkFlg,omitempty"`
+	MLTrainingReportInfo  *MLTrainReportInfo            `json:"mLTrainRepInfo,omitempty"`
+	RoundIndicator        *int64                        `json:"roundInd,omitempty"`
+	TargetReportingUE     *models.TargetUeInformation   `json:"tgtRepUe,omitempty"`
+	SkipFLIndicator       *bool                         `json:"skipFlInd,omitempty"`
+	FLTopology            *FlTopologyNode               `json:"flTopology,omitempty"`
+	RetainedResultRequest *bool                         `json:"retainedResultReq,omitempty"`
 }
 
 type NwdafMLModelTrainNotif struct {
@@ -139,29 +136,15 @@ const (
 )
 
 const (
-	CauseMLModelTrainingRequirementsNotMet      = "ML_MODEL_TRAINING_REQS_NOT_MET"
 	CauseMLTrainingNotComplete                  = "ML_TRAINING_NOT_COMPLETE"
 	CauseOverload                               = "OVERLOAD"
 	CauseNotAvailableForFLProcessAnymore        = "NOT_AVAILABLE_FOR_FL_PROCESS_ANYMORE"
 	CauseUnavailableMLModelTrainingForAllEvents = "UNAVAILABLE_ML_MODEL_TRAINING_FOR_ALLEVENTS"
 )
 
-type TrainingResourceIdentity struct {
-	SubscriptionID               string
-	MLCorrelationID              string
-	NotificationCorrelationID    string
-	ExpectedRoundIndicator       *int64
-	NotificationMethod           *string
-	BoundParticipantNFInstanceID string
-}
-
 type InvalidParameter struct {
 	Parameter string
 	Reason    string
-}
-
-type RequirementsError struct {
-	Violations []InvalidParameter
 }
 
 type InvalidMessageError struct {
@@ -170,8 +153,4 @@ type InvalidMessageError struct {
 
 func (e *InvalidMessageError) Error() string {
 	return "invalid hierarchical FL message"
-}
-
-func (e *RequirementsError) Error() string {
-	return CauseMLModelTrainingRequirementsNotMet
 }

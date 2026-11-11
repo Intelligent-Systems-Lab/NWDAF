@@ -8,7 +8,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/free5gc/nwdaf/internal/backend"
 	wire "github.com/free5gc/nwdaf/internal/compat/mlmodel"
 	"github.com/free5gc/nwdaf/internal/sbi/processor"
 	"github.com/free5gc/nwdaf/internal/util"
@@ -16,7 +15,10 @@ import (
 	"github.com/free5gc/openapi/models"
 )
 
-const mlModelMonitorServiceName models.ServiceName = "nnwdaf-mlmodelmonitor"
+const (
+	mlModelMonitorServiceName models.ServiceName = "nnwdaf-mlmodelmonitor"
+	maxMLModelBodyBytes                          = 4 * 1024 * 1024
+)
 
 func (s *Server) getMLModelProvisionRoutes() []Route {
 	return []Route{
@@ -128,18 +130,6 @@ func (s *Server) forward(c *gin.Context, operation processor.Operation, body []b
 	}
 }
 
-func (s *Server) readMLModelBody(c *gin.Context, validate func([]byte) error) ([]byte, bool) {
-	return s.readMLModelBodyWithMediaType(c, "application/json", validate)
-}
-
-func (s *Server) readMLModelBodyWithMediaType(
-	c *gin.Context,
-	expectedMediaType string,
-	validate func([]byte) error,
-) ([]byte, bool) {
-	return s.readMLModelBodyWithMediaTypeAndProblem(c, expectedMediaType, validate, nil)
-}
-
 func (s *Server) readMLModelBodyWithMediaTypeAndProblem(
 	c *gin.Context,
 	expectedMediaType string,
@@ -156,7 +146,7 @@ func (s *Server) readMLModelBodyWithMediaTypeAndProblem(
 		})
 		return nil, false
 	}
-	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, backend.MaxStandardMLModelBodyBytes)
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxMLModelBodyBytes)
 	body, err := io.ReadAll(c.Request.Body)
 	if err != nil {
 		var maxBytesError *http.MaxBytesError
@@ -187,37 +177,4 @@ func (s *Server) readMLModelBodyWithMediaTypeAndProblem(
 		return nil, false
 	}
 	return body, true
-}
-
-func writeMLModelResponse(
-	c *gin.Context,
-	response *backend.StandardResponse,
-	problem *models.ProblemDetails,
-) {
-	if problem != nil {
-		util.GinProblemJson(c, problem)
-		return
-	}
-	if response == nil {
-		writeMLModelUnavailable(c)
-		return
-	}
-	if response.Location != "" {
-		c.Header("Location", response.Location)
-	}
-	if response.StatusCode == http.StatusNoContent ||
-		response.StatusCode == http.StatusTemporaryRedirect ||
-		response.StatusCode == http.StatusPermanentRedirect {
-		c.Status(response.StatusCode)
-		return
-	}
-	c.Data(response.StatusCode, "application/json", response.Body)
-}
-
-func writeMLModelUnavailable(c *gin.Context) {
-	util.GinProblemJson(c, &models.ProblemDetails{
-		Status: http.StatusServiceUnavailable,
-		Title:  http.StatusText(http.StatusServiceUnavailable),
-		Detail: "requested ML model service capability is temporarily unavailable",
-	})
 }

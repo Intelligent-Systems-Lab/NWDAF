@@ -2,7 +2,6 @@ package processor
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -17,7 +16,6 @@ import (
 )
 
 type testApp struct {
-	ctx context.Context
 	cfg *factory.Config
 }
 
@@ -28,12 +26,6 @@ func (*testApp) Start()                    {}
 func (*testApp) Terminate()                {}
 func (a *testApp) Config() *factory.Config { return a.cfg }
 func (*testApp) Context() *nwdaf_context.NWDAFContext {
-	return nwdaf_context.GetSelf()
-}
-func (a *testApp) CancelContext() context.Context { return a.ctx }
-
-func setupTestContext() *nwdaf_context.NWDAFContext {
-	nwdaf_context.InitWithNFInstanceID("")
 	return nwdaf_context.GetSelf()
 }
 
@@ -92,7 +84,7 @@ func forwardTestProcessor(anlfEndpoint, mtlfEndpoint string) *Processor {
 		Sbi:     &factory.Sbi{Scheme: "http", RegisterIPv4: "127.0.0.1", BindingIPv4: "127.0.0.1", Port: 8080},
 		Backend: backendConfig,
 	}}
-	return NewProcessor(&testApp{ctx: context.Background(), cfg: cfg})
+	return NewProcessor(&testApp{cfg: cfg})
 }
 
 func forwardRequest(

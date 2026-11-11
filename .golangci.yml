@@ -64,8 +64,8 @@ linters:
         # nwdaf-docs/docs/development-policy/code-structure.md. Lax mode: an
         # import is denied when it is not in the package's "may import"
         # column; the more specific allow entry overrides a broader deny.
-        # Packages missing from the table (internal/anlf, internal/mtlf,
-        # internal/sbi/notifier, pkg/service) have no rule.
+        # Packages missing from the table (internal/sbi/notifier, pkg/service)
+        # have no rule.
         cmd:
           list-mode: lax
           files:
@@ -80,8 +80,6 @@ linters:
             - pkg: github.com/free5gc/nwdaf/internal/sbi/consumer
             - pkg: github.com/free5gc/nwdaf/internal/sbi/notifier
             - pkg: github.com/free5gc/nwdaf/internal/backend
-            - pkg: github.com/free5gc/nwdaf/internal/anlf
-            - pkg: github.com/free5gc/nwdaf/internal/mtlf
             - pkg: github.com/free5gc/nwdaf/internal/mlmodel
         pkg-app:
           list-mode: lax
@@ -97,8 +95,6 @@ linters:
             - pkg: github.com/free5gc/nwdaf/internal/sbi/consumer
             - pkg: github.com/free5gc/nwdaf/internal/sbi/notifier
             - pkg: github.com/free5gc/nwdaf/internal/backend
-            - pkg: github.com/free5gc/nwdaf/internal/anlf
-            - pkg: github.com/free5gc/nwdaf/internal/mtlf
             - pkg: github.com/free5gc/nwdaf/internal/mlmodel
         pkg-factory:
           list-mode: lax
@@ -115,8 +111,6 @@ linters:
             - pkg: github.com/free5gc/nwdaf/internal/sbi/consumer
             - pkg: github.com/free5gc/nwdaf/internal/sbi/notifier
             - pkg: github.com/free5gc/nwdaf/internal/backend
-            - pkg: github.com/free5gc/nwdaf/internal/anlf
-            - pkg: github.com/free5gc/nwdaf/internal/mtlf
             - pkg: github.com/free5gc/nwdaf/internal/mlmodel
         internal-logger:
           list-mode: lax
@@ -134,8 +128,6 @@ linters:
             - pkg: github.com/free5gc/nwdaf/internal/sbi/consumer
             - pkg: github.com/free5gc/nwdaf/internal/sbi/notifier
             - pkg: github.com/free5gc/nwdaf/internal/backend
-            - pkg: github.com/free5gc/nwdaf/internal/anlf
-            - pkg: github.com/free5gc/nwdaf/internal/mtlf
             - pkg: github.com/free5gc/nwdaf/internal/mlmodel
         internal-util:
           list-mode: lax
@@ -153,8 +145,6 @@ linters:
             - pkg: github.com/free5gc/nwdaf/internal/sbi/consumer
             - pkg: github.com/free5gc/nwdaf/internal/sbi/notifier
             - pkg: github.com/free5gc/nwdaf/internal/backend
-            - pkg: github.com/free5gc/nwdaf/internal/anlf
-            - pkg: github.com/free5gc/nwdaf/internal/mtlf
             - pkg: github.com/free5gc/nwdaf/internal/mlmodel
         internal-compat:
           list-mode: lax
@@ -172,8 +162,6 @@ linters:
             - pkg: github.com/free5gc/nwdaf/internal/sbi/consumer
             - pkg: github.com/free5gc/nwdaf/internal/sbi/notifier
             - pkg: github.com/free5gc/nwdaf/internal/backend
-            - pkg: github.com/free5gc/nwdaf/internal/anlf
-            - pkg: github.com/free5gc/nwdaf/internal/mtlf
             - pkg: github.com/free5gc/nwdaf/internal/mlmodel
         internal-context:
           list-mode: lax
@@ -188,8 +176,6 @@ linters:
             - pkg: github.com/free5gc/nwdaf/internal/sbi/consumer
             - pkg: github.com/free5gc/nwdaf/internal/sbi/notifier
             - pkg: github.com/free5gc/nwdaf/internal/backend
-            - pkg: github.com/free5gc/nwdaf/internal/anlf
-            - pkg: github.com/free5gc/nwdaf/internal/mtlf
             - pkg: github.com/free5gc/nwdaf/internal/mlmodel
         internal-sbi:
           list-mode: lax
@@ -200,8 +186,6 @@ linters:
             - pkg: github.com/free5gc/nwdaf/internal/sbi/consumer
             - pkg: github.com/free5gc/nwdaf/internal/sbi/notifier
             - pkg: github.com/free5gc/nwdaf/internal/backend
-            - pkg: github.com/free5gc/nwdaf/internal/anlf
-            - pkg: github.com/free5gc/nwdaf/internal/mtlf
             - pkg: github.com/free5gc/nwdaf/internal/mlmodel
         internal-sbi-processor:
           list-mode: lax
@@ -212,8 +196,6 @@ linters:
             - pkg: github.com/free5gc/nwdaf/internal/util
             - pkg: github.com/free5gc/nwdaf/internal/sbi
             - pkg: github.com/free5gc/nwdaf/internal/sbi/notifier
-            - pkg: github.com/free5gc/nwdaf/internal/anlf
-            - pkg: github.com/free5gc/nwdaf/internal/mtlf
             - pkg: github.com/free5gc/nwdaf/internal/mlmodel
           allow:
             - github.com/free5gc/nwdaf/internal/sbi/consumer
@@ -228,8 +210,6 @@ linters:
             - pkg: github.com/free5gc/nwdaf/internal/sbi/processor
             - pkg: github.com/free5gc/nwdaf/internal/sbi/notifier
             - pkg: github.com/free5gc/nwdaf/internal/backend
-            - pkg: github.com/free5gc/nwdaf/internal/anlf
-            - pkg: github.com/free5gc/nwdaf/internal/mtlf
             - pkg: github.com/free5gc/nwdaf/internal/mlmodel
         internal-backend:
           list-mode: lax
@@ -240,8 +220,6 @@ linters:
             - pkg: github.com/free5gc/nwdaf/internal/sbi
             - pkg: github.com/free5gc/nwdaf/internal/sbi/processor
             - pkg: github.com/free5gc/nwdaf/internal/sbi/notifier
-            - pkg: github.com/free5gc/nwdaf/internal/anlf
-            - pkg: github.com/free5gc/nwdaf/internal/mtlf
             - pkg: github.com/free5gc/nwdaf/internal/mlmodel
           allow:
             - github.com/free5gc/nwdaf/internal/sbi/consumer
@@ -364,45 +342,7 @@ linters:
       - path: ^cmd/main\.go$
         linters: [depguard]
         text: internal/logger
-      # G2: the route table in internal/context holds backend.SelectedTarget (O-11).
-      - path: ^internal/context/ml_model_routes\.go$
-        linters: [depguard]
-        text: internal/backend
-      # G2: handlers take backend.StandardResponse; the processor returns raw responses.
-      - path: ^internal/sbi/[^/]+\.go$
-        linters: [depguard]
-        text: internal/backend
-      # G3: consumer uses backend.StandardResponse and header constants; backend moves above consumer.
-      - path: ^internal/sbi/consumer/[^/]+\.go$
-        linters: [depguard]
-        text: internal/backend
-      # forbidigo: HTTP client outside the transport packages.
-      # G3: the processor keeps its own http.Client for peer calls; they move into consumer.
-      - path: ^internal/sbi/processor/(processor\.go|ml_model_training_test\.go)$
-        linters: [forbidigo]
       # funlen, gocyclo, dupl.
-      # G3: internal/anlf is deleted as a whole (per-role server and its own HTTP client).
-      - path: ^internal/anlf/
-        linters: [depguard, forbidigo, funlen, gocyclo]
-      # G3: internal/mtlf is deleted as a whole (per-role server and its own HTTP client).
-      - path: ^internal/mtlf/
-        linters: [depguard, forbidigo, funlen, gocyclo]
-      # G3: over 80 lines or 50 statements; backend-facing requests are rewritten.
-      - path: ^internal/backend/nrf_discovery\.go$
-        linters: [funlen]
-        text: 'Function ''(ParseNFDiscoveryQuery)'' '
-      # G3: complexity over 15; backend-facing requests are rewritten.
-      - path: ^internal/backend/nrf_discovery\.go$
-        linters: [gocyclo]
-        text: 'of func `(\(\*?\w+\)\.)?(ParseNFDiscoveryQuery|validateCombination|validateMLAnalyticsInfo)`'
-      # G3: over 80 lines or 50 statements; backend-facing requests are rewritten.
-      - path: ^internal/backend/standard_http\.go$
-        linters: [funlen]
-        text: 'Function ''(ExecuteStandardRequest)'' '
-      # G3: complexity over 15; backend-facing requests are rewritten.
-      - path: ^internal/backend/standard_http\.go$
-        linters: [gocyclo]
-        text: 'of func `(\(\*?\w+\)\.)?(ExecuteStandardRequest)`'
       # G4: complexity over 15; replaced by single-message checks.
       - path: ^internal/compat/mlmodel/models\.go$
         linters: [gocyclo]
@@ -431,91 +371,6 @@ linters:
       - path: ^internal/context/nrf_profile_test\.go$
         linters: [gocyclo]
         text: 'of func `(\(\*?\w+\)\.)?(TestConfigureNFManagementBuildsTruthfulPhaseZeroProfile)`'
-      # G3: complexity over 15; consumer is rewritten as the single outbound transport.
-      - path: ^internal/sbi/consumer/adrf_service\.go$
-        linters: [gocyclo]
-        text: 'of func `(\(\*?\w+\)\.)?(ExecuteStandardStorageRequest|executeStandardAdrfRequest)`'
-      # G3: duplicated handler bodies; consumer is rewritten as the single outbound transport.
-      - path: ^internal/sbi/consumer/ml_model_peer_service_test\.go$
-        linters: [dupl]
-      # G3: over 80 lines or 50 statements; consumer is rewritten as the single outbound transport.
-      - path: ^internal/sbi/consumer/nrf_service\.go$
-        linters: [funlen]
-        text: 'Function ''(DiscoverNFInstances)'' '
-      # G3: complexity over 15; consumer is rewritten as the single outbound transport.
-      - path: ^internal/sbi/consumer/nrf_service\.go$
-        linters: [gocyclo]
-        text: 'of func `(\(\*?\w+\)\.)?(DiscoverNFInstances|RegisterNFInstance|ValidateCachedSelectedTarget|registerNFProfile)`'
-      # G3: complexity over 15; consumer is rewritten as the single outbound transport.
-      - path: ^internal/sbi/consumer/nrf_service_test\.go$
-        linters: [gocyclo]
-        text: 'of func `(\(\*?\w+\)\.)?(TestDeregisterNFInstanceObtainsAccessTokenWhenOAuth2Required|TestRegisterNFInstanceCreatedUsesGeneratedContract)`'
-      # G3: over 80 lines or 50 statements; consumer is rewritten as the single outbound transport.
-      - path: ^internal/sbi/consumer/smf_standard_proxy\.go$
-        linters: [funlen]
-        text: 'Function ''(CreateSmfEventExposure|executeRoutedSmfRequest)'' '
-      # G3: complexity over 15; consumer is rewritten as the single outbound transport.
-      - path: ^internal/sbi/consumer/smf_standard_proxy\.go$
-        linters: [gocyclo]
-        text: 'of func `(\(\*?\w+\)\.)?(CreateSmfEventExposure|executeRoutedSmfRequest)`'
-      # G3: over 80 lines or 50 statements; consumer is rewritten as the single outbound transport.
-      - path: ^internal/sbi/consumer/smf_standard_proxy_test\.go$
-        linters: [funlen]
-        text: 'Function ''(TestStandardSmfProxyDoesNotFollowRedirects|TestStandardSmfProxyPreservesBodyLocationAndCleanupOrdering)'' '
-      # G3: complexity over 15; consumer is rewritten as the single outbound transport.
-      - path: ^internal/sbi/consumer/smf_standard_proxy_test\.go$
-        linters: [gocyclo]
-        text: 'of func `(\(\*?\w+\)\.)?(TestStandardSmfProxyPreservesBodyLocationAndCleanupOrdering)`'
-      # G3: complexity over 15; consumer is rewritten as the single outbound transport.
-      - path: ^internal/sbi/consumer/udm_standard_proxy\.go$
-        linters: [gocyclo]
-        text: 'of func `(\(\*?\w+\)\.)?(executeStandardUdmGet)`'
-      # G2: over 80 lines or 50 statements; route-table handlers are replaced by role forwarding.
-      - path: ^internal/sbi/processor/ml_model\.go$
-        linters: [funlen]
-        text: 'Function ''(HandleDeleteMLModelMonitorRegistration|HandleDeleteMLModelMonitorSubscription|HandleDeleteMLModelProvision|HandleMLModelMonitorNotification|HandleMLModelProvisionNotification|HandleReplaceMLModelMonitorSubscription|HandleReplaceMLModelProvision|handleCreateMLModelMonitorRegistration|handleCreateMLModelMonitorSubscription|handleCreateMLModelProvision)'' '
-      # G2: complexity over 15; route-table handlers are replaced by role forwarding.
-      - path: ^internal/sbi/processor/ml_model\.go$
-        linters: [gocyclo]
-        text: 'of func `(\(\*?\w+\)\.)?(HandleDeleteMLModelMonitorRegistration|HandleDeleteMLModelMonitorSubscription|HandleDeleteMLModelProvision|HandleMLModelMonitorNotification|HandleMLModelProvisionNotification|HandleReplaceMLModelMonitorSubscription|HandleReplaceMLModelProvision|handleCreateMLModelMonitorSubscription|handleCreateMLModelProvision)`'
-      # G2: duplicated handler bodies; route-table handlers are replaced by role forwarding.
-      - path: ^internal/sbi/processor/ml_model\.go$
-        linters: [dupl]
-      # G2: over 80 lines or 50 statements; route-table handlers are replaced by role forwarding.
-      - path: ^internal/sbi/processor/ml_model_peer\.go$
-        linters: [funlen]
-        text: 'Function ''(handleCreateRemoteMLModelMonitorSubscription|handleCreateRemoteMLModelProvision|reconcilePendingTrainingCleanup)'' '
-      # G2: complexity over 15; route-table handlers are replaced by role forwarding.
-      - path: ^internal/sbi/processor/ml_model_peer\.go$
-        linters: [gocyclo]
-        text: 'of func `(\(\*?\w+\)\.)?(reconcilePendingTrainingCleanup)`'
-      # G2: duplicated handler bodies; route-table handlers are replaced by role forwarding.
-      - path: ^internal/sbi/processor/ml_model_peer\.go$
-        linters: [dupl]
-      # G2: over 80 lines or 50 statements; route-table handlers are replaced by role forwarding.
-      - path: ^internal/sbi/processor/ml_model_test\.go$
-        linters: [funlen]
-        text: 'Function ''(TestOppositeCrossNodeMLModelDeletesDoNotHoldRouteLockAcrossPeerCall|TestRemoteMLModelProvisionUsesLocalIdentityAndRelaysCallback)'' '
-      # G2: complexity over 15; route-table handlers are replaced by role forwarding.
-      - path: ^internal/sbi/processor/ml_model_test\.go$
-        linters: [gocyclo]
-        text: 'of func `(\(\*?\w+\)\.)?(TestMLModelProvisionBackendInitiatorAndNotificationRouting|TestOppositeCrossNodeMLModelDeletesDoNotHoldRouteLockAcrossPeerCall|TestRemoteMLModelProvisionUsesLocalIdentityAndRelaysCallback)`'
-      # G2: over 80 lines or 50 statements; route-table handlers are replaced by role forwarding.
-      - path: ^internal/sbi/processor/ml_model_training\.go$
-        linters: [funlen]
-        text: 'Function ''(HandleMLModelTrainingNotification|handleCreateLocalMLModelTraining|handleCreateRemoteMLModelTraining|handleDeleteMLModelTraining|handlePatchMLModelTraining|handleReplaceMLModelTraining)'' '
-      # G2: complexity over 15; route-table handlers are replaced by role forwarding.
-      - path: ^internal/sbi/processor/ml_model_training\.go$
-        linters: [gocyclo]
-        text: 'of func `(\(\*?\w+\)\.)?(HandleMLModelTrainingNotification|handleCreateLocalMLModelTraining|handleCreateRemoteMLModelTraining|handleDeleteMLModelTraining|handlePatchMLModelTraining|handleReplaceMLModelTraining)`'
-      # G2: over 80 lines or 50 statements; route-table handlers are replaced by role forwarding.
-      - path: ^internal/sbi/processor/ml_model_training_test\.go$
-        linters: [funlen]
-        text: 'Function ''(TestRemoteTrainingScopesSamePeerResourceIDByNF)'' '
-      # G2: complexity over 15; route-table handlers are replaced by role forwarding.
-      - path: ^internal/sbi/processor/ml_model_training_test\.go$
-        linters: [gocyclo]
-        text: 'of func `(\(\*?\w+\)\.)?(TestRemoteCandidateTrainingCreateAndNotifyUseBoundParticipant|TestRemoteTrainingScopesSamePeerResourceIDByNF)`'
 issues:
   max-issues-per-linter: 0
   max-same-issues: 0

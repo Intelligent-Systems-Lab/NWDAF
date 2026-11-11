@@ -10,18 +10,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/gin-gonic/gin"
 	"github.com/sirupsen/logrus"
 
-	"github.com/free5gc/nwdaf/internal/anlf"
-	anlfclient "github.com/free5gc/nwdaf/internal/anlf/client"
-	anlfprocessor "github.com/free5gc/nwdaf/internal/anlf/processor"
 	"github.com/free5gc/nwdaf/internal/backend"
 	nwdaf_context "github.com/free5gc/nwdaf/internal/context"
 	"github.com/free5gc/nwdaf/internal/logger"
-	"github.com/free5gc/nwdaf/internal/mtlf"
-	mtlfclient "github.com/free5gc/nwdaf/internal/mtlf/client"
-	mtlfprocessor "github.com/free5gc/nwdaf/internal/mtlf/processor"
 	"github.com/free5gc/nwdaf/internal/sbi"
 	"github.com/free5gc/nwdaf/internal/sbi/consumer"
 	"github.com/free5gc/nwdaf/internal/sbi/processor"
@@ -75,17 +68,12 @@ func NewApp(ctx context.Context, cfg *factory.Config) (*NwdafApp, error) {
 	nwdaf.nrfManagement = nwdaf.consumer
 
 	nwdaf.processor = processor.NewProcessor(nwdaf)
-	nwdaf.processor.SetMLModelPeerConsumer(nwdaf.consumer)
-	mtlfClient, err := nwdaf.connectBackends()
-	if err != nil {
-		return nil, err
-	}
 
 	nwdaf.sbiServer, err = sbi.NewServer(nwdaf, "")
 	if err != nil {
 		return nil, err
 	}
-	nwdaf.backendServer, err = backend.NewServer(cfg, nwdaf.nwdafCtx.NfId, nwdaf.legacyBackendRoutes(mtlfClient))
+	nwdaf.backendServer, err = backend.NewServer(cfg, nwdaf.nwdafCtx.NfId)
 	if err != nil {
 		return nil, err
 	}
@@ -115,59 +103,12 @@ func (a *NwdafApp) initContext() error {
 	return nil
 }
 
-// connectBackends creates a client for each configured role and returns the
-// MTLF client, or nil when MTLF is not configured.
-func (a *NwdafApp) connectBackends() (*mtlfclient.BackendClient, error) {
-	timeout := a.cfg.GetRequestTimeout()
-	if endpoint, configured := a.cfg.RoleEndpoint(factory.RoleAnLF); configured {
-		client := anlfclient.NewClient(endpoint, timeout)
-		a.processor.SetAnLFBackend(client)
-	}
-	endpoint, configured := a.cfg.RoleEndpoint(factory.RoleMTLF)
-	if !configured {
-		return nil, nil
-	}
-	client, err := mtlfclient.NewBackendClient(endpoint, timeout, nil)
-	if err != nil {
-		return nil, fmt.Errorf("create MTLF backend client: %w", err)
-	}
-	a.processor.SetMTLFBackend(client)
-	return client, nil
-}
-
-// legacyBackendRoutes serves the AnLF and MTLF backend routes on the single
-// internal API until the standard internal API replaces them.
-func (a *NwdafApp) legacyBackendRoutes(mtlfClient *mtlfclient.BackendClient) func(gin.IRoutes) {
-	anlfProcessor := anlfprocessor.NewProcessor()
-	if mtlfClient != nil {
-		anlfProcessor.SetTrainingDataDescriptorRelay(mtlfClient)
-	}
-	var discoveryProxy interface {
-		DiscoverNFInstances(context.Context, backend.NFDiscoveryQuery) (*consumer.NFDiscoveryResult, error)
-	}
-	if a.cfg.NrfRegistrationEnabled() {
-		discoveryProxy = a.consumer
-	}
-	mtlfProcessor := mtlfprocessor.New(a.processor, discoveryProxy, a.consumer, a.consumer)
-
-	anlfRoutes := anlf.NewServer(anlfProcessor, a.processor)
-	mtlfRoutes := mtlf.NewServer(a.cfg, mtlfProcessor)
-	return func(router gin.IRoutes) {
-		anlfRoutes.AddRoutes(router)
-		mtlfRoutes.AddRoutes(router)
-	}
-}
-
 func (a *NwdafApp) Config() *factory.Config {
 	return a.cfg
 }
 
 func (a *NwdafApp) Context() *nwdaf_context.NWDAFContext {
 	return a.nwdafCtx
-}
-
-func (a *NwdafApp) CancelContext() context.Context {
-	return a.ctx
 }
 
 func (a *NwdafApp) Processor() *processor.Processor {
@@ -269,11 +210,6 @@ func (a *NwdafApp) startRuntime() error {
 
 	a.wg.Add(1)
 	go a.listenShutdownEvent()
-	a.wg.Add(1)
-	go func() {
-		defer a.wg.Done()
-		a.processor.RunMLModelPeerCleanup(a.ctx)
-	}()
 	logger.InitLog.Infoln("NWDAF startup complete")
 	return nil
 }

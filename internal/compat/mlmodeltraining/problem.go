@@ -11,35 +11,21 @@ func ProblemDetailsForValidation(err error) (*models.ProblemDetails, bool) {
 	if err == nil {
 		return nil, false
 	}
-	status := 0
-	cause := ""
-	violations := []InvalidParameter(nil)
 	var invalid *InvalidMessageError
-	if errors.As(err, &invalid) {
-		status = http.StatusBadRequest
-		cause = "INVALID_MSG_FORMAT"
-		violations = invalid.Violations
-	}
-	var requirements *RequirementsError
-	if status == 0 && errors.As(err, &requirements) {
-		status = http.StatusForbidden
-		cause = CauseMLModelTrainingRequirementsNotMet
-		violations = requirements.Violations
-	}
-	if status == 0 {
+	if !errors.As(err, &invalid) {
 		return nil, false
 	}
-	invalidParams := make([]models.InvalidParam, 0, len(violations))
-	for _, violation := range violations {
+	invalidParams := make([]models.InvalidParam, 0, len(invalid.Violations))
+	for _, violation := range invalid.Violations {
 		invalidParams = append(invalidParams, models.InvalidParam{
 			Param:  violation.Parameter,
 			Reason: violation.Reason,
 		})
 	}
 	return &models.ProblemDetails{
-		Status:        int32(status),
-		Title:         http.StatusText(status),
-		Cause:         cause,
+		Status:        http.StatusBadRequest,
+		Title:         http.StatusText(http.StatusBadRequest),
+		Cause:         "INVALID_MSG_FORMAT",
 		Detail:        err.Error(),
 		InvalidParams: invalidParams,
 	}, true

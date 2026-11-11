@@ -13,7 +13,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/sirupsen/logrus"
 
-	"github.com/free5gc/nwdaf/internal/backend"
 	"github.com/free5gc/nwdaf/internal/logger"
 	"github.com/free5gc/nwdaf/internal/sbi/processor"
 	"github.com/free5gc/nwdaf/pkg/app"
@@ -50,13 +49,11 @@ func applyRoutes(group *gin.RouterGroup, routes []Route) {
 
 type nwdafApp interface {
 	app.App
-	CancelContext() context.Context
 	Processor() *processor.Processor
 }
 
 type processorAPI interface {
 	ForwardOperation(c *gin.Context, operation processor.Operation, body []byte) *models.ProblemDetails
-	HandleAdrfRetrievalNotify(context.Context, []byte) (*backend.StandardResponse, error)
 }
 
 type Server struct {
@@ -116,14 +113,6 @@ func NewServer(nwdaf nwdafApp, tlsKeyLogPath string) (*Server, error) {
 			applyRoutes(trainingGroup, s.getMLModelTrainingRoutes())
 		}
 	}
-
-	callbackGroup := s.router.Group("/nnwdaf-callback/v1")
-	applyRoutes(callbackGroup, s.getMLModelCallbackRoutes())
-
-	// Collector routes (for SMF callbacks)
-	collectorRoutes := s.getCollectorRoutes()
-	collectorGroup := s.router.Group("/collector")
-	applyRoutes(collectorGroup, collectorRoutes)
 
 	cfg := nwdaf.Config()
 	bindAddr := cfg.GetSbiBindingAddr()

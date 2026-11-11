@@ -67,119 +67,12 @@ type FlTopologyReportNode struct {
 	Children        []FlTopologyReportNode `json:"children,omitempty"`
 }
 
-type CandidateOperationDescriptor struct {
-	TopLevelRetainedResultRequest bool
-	NodeRequests                  []string
-}
-
-func HasCandidateSubscriptionFields(value *NwdafMLModelTrainSubsc) bool {
-	return value != nil && (value.FLTopology != nil || value.RetainedResultRequest != nil)
-}
-
-func HasCandidatePatchFields(value *NwdafMLModelTrainSubscPatch) bool {
-	return value != nil && (value.flTopologyPresent || value.retainedResultRequestPresent)
-}
-
-func RequiresCandidateSubscriptionCorrelation(value *NwdafMLModelTrainSubsc) bool {
-	return value != nil && (value.FLTopology != nil || boolValue(value.RetainedResultRequest))
-}
-
-func RequiresCandidatePatchCorrelation(value *NwdafMLModelTrainSubscPatch) bool {
-	return value != nil && (value.flTopologyPresent || boolValue(value.RetainedResultRequest))
-}
-
-func ContainsCandidateOperations(value *NwdafMLModelTrainSubsc) bool {
-	if value == nil {
-		return false
-	}
-	if value.RetainedResultRequest != nil {
-		return true
-	}
-	return topologyContainsOperation(value.FLTopology)
-}
-
-func topologyContainsOperation(node *FlTopologyNode) bool {
-	if node == nil {
-		return false
-	}
-	if node.RetainedResultRequest != nil {
-		return true
-	}
-	for index := range node.Children {
-		if topologyContainsOperation(&node.Children[index]) {
-			return true
-		}
-	}
-	return false
-}
-
 func HasCandidateNotificationFields(value *NwdafMLModelTrainNotif) bool {
 	return value != nil && (value.FLTopologyReport != nil || value.RetainedResultStatus != "")
 }
 
-func StripCandidateOperations(value *NwdafMLModelTrainSubsc) CandidateOperationDescriptor {
-	if value == nil {
-		return CandidateOperationDescriptor{}
-	}
-	descriptor := CandidateOperationDescriptor{
-		TopLevelRetainedResultRequest: boolValue(value.RetainedResultRequest),
-	}
-	value.RetainedResultRequest = nil
-	stripNodeOperations(value.FLTopology, &descriptor)
-	return descriptor
-}
-
-func StripCandidatePatchOperations(value *NwdafMLModelTrainSubscPatch) CandidateOperationDescriptor {
-	if value == nil {
-		return CandidateOperationDescriptor{}
-	}
-	descriptor := CandidateOperationDescriptor{
-		TopLevelRetainedResultRequest: boolValue(value.RetainedResultRequest),
-	}
-	value.RetainedResultRequest = nil
-	stripNodeOperations(value.FLTopology, &descriptor)
-	return descriptor
-}
-
-func stripNodeOperations(node *FlTopologyNode, descriptor *CandidateOperationDescriptor) {
-	if node == nil || descriptor == nil {
-		return
-	}
-	if boolValue(node.RetainedResultRequest) {
-		descriptor.NodeRequests = append(descriptor.NodeRequests, node.NFInstanceID)
-	}
-	node.RetainedResultRequest = nil
-	for index := range node.Children {
-		stripNodeOperations(&node.Children[index], descriptor)
-	}
-}
-
 func boolValue(value *bool) bool {
 	return value != nil && *value
-}
-
-func SupportedFeaturesInclude(mask string, feature int) bool {
-	if feature <= 0 {
-		return false
-	}
-	value, ok := parseSupportedFeatures(mask)
-	return ok && value.Bit(feature-1) == 1
-}
-
-func SupportedFeaturesAreSubset(offered string, negotiated string) bool {
-	offeredValue, offeredOK := parseSupportedFeatures(offered)
-	negotiatedValue, negotiatedOK := parseSupportedFeatures(negotiated)
-	if !offeredOK || !negotiatedOK {
-		return false
-	}
-	extra := new(big.Int).AndNot(negotiatedValue, offeredValue)
-	return extra.Sign() == 0
-}
-
-func SupportedFeaturesEqual(first string, second string) bool {
-	firstValue, firstOK := parseSupportedFeatures(first)
-	secondValue, secondOK := parseSupportedFeatures(second)
-	return firstOK && secondOK && firstValue.Cmp(secondValue) == 0
 }
 
 func parseSupportedFeatures(mask string) (*big.Int, bool) {

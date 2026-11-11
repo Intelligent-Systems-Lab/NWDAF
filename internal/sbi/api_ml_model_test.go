@@ -1,7 +1,6 @@
 package sbi
 
 import (
-	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -9,7 +8,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/free5gc/nwdaf/internal/backend"
 	"github.com/free5gc/nwdaf/internal/sbi/processor"
 	"github.com/free5gc/nwdaf/internal/util"
 	"github.com/free5gc/openapi/models"
@@ -28,12 +26,6 @@ func (s *apiMLModelProcessorStub) ForwardOperation(
 ) *models.ProblemDetails {
 	s.called, s.operation, s.body = true, operation, append([]byte(nil), body...)
 	return s.problem
-}
-
-func (*apiMLModelProcessorStub) HandleAdrfRetrievalNotify(
-	context.Context, []byte,
-) (*backend.StandardResponse, error) {
-	return &backend.StandardResponse{StatusCode: http.StatusNoContent}, nil
 }
 
 func TestMLModelRouteMatricesMatchRelease18Methods(t *testing.T) {
@@ -175,7 +167,7 @@ func TestMLModelHandlersValidateMediaTypeSizeAndMandatoryFields(t *testing.T) {
 		},
 		{
 			name: "oversized", contentType: "application/json",
-			body:       strings.Repeat(" ", backend.MaxStandardMLModelBodyBytes+1),
+			body:       strings.Repeat(" ", maxMLModelBodyBytes+1),
 			wantStatus: http.StatusRequestEntityTooLarge,
 		},
 	}

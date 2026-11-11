@@ -41,13 +41,6 @@ func InitWithNFInstanceID(nfInstanceID string) {
 		mlModelProvisionServiceInstanceID: uuid.New().String(),
 		mlModelMonitorServiceInstanceID:   uuid.New().String(),
 		mlModelTrainingServiceInstanceID:  uuid.New().String(),
-		smfPeerRoutes:                     make(map[string]SmfPeerResourceRoute),
-		mlModelProvisionRoutes:            make(map[string]MLModelProvisionSubscriptionRoute),
-		mlModelRegistrationRoutes:         make(map[string]MLModelMonitorRegistrationRoute),
-		mlModelMonitorRoutes:              make(map[string]MLModelMonitorSubscriptionRoute),
-		mlModelTrainingRoutes:             make(map[MLModelTrainingResourceKey]MLModelTrainingSubscriptionRoute),
-		mlModelTrainingPendingRoutes:      make(map[string]MLModelTrainingSubscriptionRoute),
-		mlModelDeletionRecords:            make(map[MLModelResourceKind]map[string]MLModelDeletionRecord),
 	}
 	logger.CtxLog.Infof("NWDAF Context initialized with NfId: %s", nwdafContext.NfId)
 }
@@ -72,105 +65,6 @@ type NWDAFContext struct {
 	registrationUri                   string
 	oauth2Required                    bool
 	heartBeatTimer                    int32
-
-	smfPeerMu                    sync.RWMutex
-	smfPeerRoutes                map[string]SmfPeerResourceRoute
-	mlModelRouteMu               sync.RWMutex
-	mlModelProvisionRoutes       map[string]MLModelProvisionSubscriptionRoute
-	mlModelRegistrationRoutes    map[string]MLModelMonitorRegistrationRoute
-	mlModelMonitorRoutes         map[string]MLModelMonitorSubscriptionRoute
-	mlModelTrainingRoutes        map[MLModelTrainingResourceKey]MLModelTrainingSubscriptionRoute
-	mlModelTrainingPendingRoutes map[string]MLModelTrainingSubscriptionRoute
-	mlModelDeletionRecords       map[MLModelResourceKind]map[string]MLModelDeletionRecord
-}
-
-type SmfPeerResourceRoute struct {
-	SubscriptionID           string
-	ResourceLocation         string
-	TargetAPIBaseURI         string
-	CorrelationID            string
-	AcceptedSubscription     models.NsmfEventExposure
-	AcceptedSubscriptionJSON json.RawMessage
-	PendingCleanup           bool
-	NwdafSubscriptionIDs     []string
-}
-
-func (c *NWDAFContext) AddSmfPeerResourceRoute(route *SmfPeerResourceRoute) bool {
-	if route == nil {
-		return false
-	}
-	key := smfPeerResourceRouteKey(route.TargetAPIBaseURI, route.SubscriptionID)
-	if c == nil || key == "" || route.ResourceLocation == "" {
-		return false
-	}
-	c.smfPeerMu.Lock()
-	defer c.smfPeerMu.Unlock()
-	if c.smfPeerRoutes == nil {
-		c.smfPeerRoutes = make(map[string]SmfPeerResourceRoute)
-	}
-	if _, exists := c.smfPeerRoutes[key]; exists {
-		return false
-	}
-	stored := *route
-	stored.NwdafSubscriptionIDs = append([]string(nil), route.NwdafSubscriptionIDs...)
-	c.smfPeerRoutes[key] = stored
-	return true
-}
-
-func (c *NWDAFContext) GetSmfPeerResourceRoute(
-	targetAPIBaseURI string,
-	id string,
-) (SmfPeerResourceRoute, bool) {
-	if c == nil {
-		return SmfPeerResourceRoute{}, false
-	}
-	c.smfPeerMu.RLock()
-	defer c.smfPeerMu.RUnlock()
-	route, exists := c.smfPeerRoutes[smfPeerResourceRouteKey(targetAPIBaseURI, id)]
-	route.NwdafSubscriptionIDs = append([]string(nil), route.NwdafSubscriptionIDs...)
-	return route, exists
-}
-
-func (c *NWDAFContext) UpdateSmfPeerResourceRoute(route *SmfPeerResourceRoute) bool {
-	if route == nil {
-		return false
-	}
-	key := smfPeerResourceRouteKey(route.TargetAPIBaseURI, route.SubscriptionID)
-	if c == nil || key == "" {
-		return false
-	}
-	c.smfPeerMu.Lock()
-	defer c.smfPeerMu.Unlock()
-	if _, exists := c.smfPeerRoutes[key]; !exists {
-		return false
-	}
-	stored := *route
-	stored.NwdafSubscriptionIDs = append([]string(nil), route.NwdafSubscriptionIDs...)
-	c.smfPeerRoutes[key] = stored
-	return true
-}
-
-func (c *NWDAFContext) DeleteSmfPeerResourceRoute(targetAPIBaseURI string, id string) bool {
-	if c == nil {
-		return false
-	}
-	key := smfPeerResourceRouteKey(targetAPIBaseURI, id)
-	c.smfPeerMu.Lock()
-	defer c.smfPeerMu.Unlock()
-	if _, exists := c.smfPeerRoutes[key]; !exists {
-		return false
-	}
-	delete(c.smfPeerRoutes, key)
-	return true
-}
-
-func smfPeerResourceRouteKey(targetAPIBaseURI string, id string) string {
-	targetAPIBaseURI = strings.TrimRight(strings.TrimSpace(targetAPIBaseURI), "/")
-	id = strings.TrimSpace(id)
-	if targetAPIBaseURI == "" || id == "" {
-		return ""
-	}
-	return targetAPIBaseURI + "\x00" + id
 }
 
 type NFRegistrationState struct {

@@ -10,10 +10,8 @@
 package sbi
 
 import (
-	context "context"
 	reflect "reflect"
 
-	backend "github.com/free5gc/nwdaf/internal/backend"
 	processor "github.com/free5gc/nwdaf/internal/sbi/processor"
 	models "github.com/free5gc/openapi/models"
 	gin "github.com/gin-gonic/gin"
@@ -55,19 +53,4 @@ func (m *MockprocessorAPI) ForwardOperation(c *gin.Context, operation processor.
 func (mr *MockprocessorAPIMockRecorder) ForwardOperation(c, operation, body any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ForwardOperation", reflect.TypeOf((*MockprocessorAPI)(nil).ForwardOperation), c, operation, body)
-}
-
-// HandleAdrfRetrievalNotify mocks base method.
-func (m *MockprocessorAPI) HandleAdrfRetrievalNotify(arg0 context.Context, arg1 []byte) (*backend.StandardResponse, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "HandleAdrfRetrievalNotify", arg0, arg1)
-	ret0, _ := ret[0].(*backend.StandardResponse)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// HandleAdrfRetrievalNotify indicates an expected call of HandleAdrfRetrievalNotify.
-func (mr *MockprocessorAPIMockRecorder) HandleAdrfRetrievalNotify(arg0, arg1 any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "HandleAdrfRetrievalNotify", reflect.TypeOf((*MockprocessorAPI)(nil).HandleAdrfRetrievalNotify), arg0, arg1)
 }

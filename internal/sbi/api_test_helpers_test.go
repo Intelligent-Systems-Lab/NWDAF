@@ -25,10 +25,6 @@ func (a handlerTestApp) Processor() *processor.Processor {
 	return nil
 }
 
-func (a handlerTestApp) CancelContext() context.Context {
-	return context.Background()
-}
-
 func newHandlerTestServer(t *testing.T, proc processorAPI) *Server {
 	t.Helper()
 

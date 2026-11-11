@@ -45,9 +45,6 @@ func TestTrainingPreparationContract(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParseNwdafMLModelTrainSubsc() error = %v", err)
 	}
-	if validationErr := ValidateFLSubscription(value, nil); validationErr != nil {
-		t.Fatalf("ValidateFLSubscription() error = %v", validationErr)
-	}
 	encoded, err := json.Marshal(value)
 	if err != nil {
 		t.Fatalf("json.Marshal() error = %v", err)

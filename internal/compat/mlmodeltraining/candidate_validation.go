@@ -581,36 +581,6 @@ func validateRetainedResultAt(value *NwdafMLModelTrainNotif, prefix string) erro
 	return nil
 }
 
-func ValidateCandidateSubscriptionReceiver(
-	value *NwdafMLModelTrainSubsc,
-	expectedNFInstanceID string,
-) error {
-	if value == nil || value.FLTopology == nil || strings.TrimSpace(expectedNFInstanceID) == "" {
-		return nil
-	}
-	if !sameNFInstanceID(value.FLTopology.NFInstanceID, expectedNFInstanceID) {
-		return candidateInvalid(
-			"flTopology.nfInstanceId", "must identify the request receiver",
-		)
-	}
-	return nil
-}
-
-func ValidateCandidateNotificationParticipant(
-	value *NwdafMLModelTrainNotif,
-	expectedNFInstanceID string,
-) error {
-	if value == nil || value.FLTopologyReport == nil || strings.TrimSpace(expectedNFInstanceID) == "" {
-		return nil
-	}
-	if !sameNFInstanceID(value.FLTopologyReport.NFInstanceID, expectedNFInstanceID) {
-		return candidateInvalid(
-			"flTopologyReport.nfInstanceId", "must identify the bound direct participant",
-		)
-	}
-	return nil
-}
-
 func candidateInvalid(path string, reason string) error {
 	return &InvalidMessageError{Violations: []InvalidParameter{{Parameter: path, Reason: reason}}}
 }
@@ -632,12 +602,6 @@ func canonicalNFInstanceID(value string, path string) (string, error) {
 		return "", candidateInvalid(path, "must be a UUID")
 	}
 	return parsed.String(), nil
-}
-
-func sameNFInstanceID(first string, second string) bool {
-	firstID, firstErr := uuid.Parse(first)
-	secondID, secondErr := uuid.Parse(second)
-	return firstErr == nil && secondErr == nil && firstID == secondID
 }
 
 func strictRawObject(
