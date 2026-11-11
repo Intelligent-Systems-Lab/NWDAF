@@ -165,6 +165,7 @@ func TestNewServerWiresAuthorizationForAllPublicNwdafServices(t *testing.T) {
 			models.ServiceName_NNWDAF_EVENTSSUBSCRIPTION,
 			models.ServiceName_NNWDAF_MLMODELPROVISION,
 			mlModelMonitorServiceName,
+			models.ServiceName(factory.NwdafMLModelTrainingServiceName),
 		},
 	}}
 	authorizationCtx := &nwdaf_context.NWDAFContext{}
@@ -193,6 +194,10 @@ func TestNewServerWiresAuthorizationForAllPublicNwdafServices(t *testing.T) {
 		{method: http.MethodPost, path: factory.NwdafMLModelMonitorResURIPrefix + "/subscriptions"},
 		{method: http.MethodPut, path: factory.NwdafMLModelMonitorResURIPrefix + "/subscriptions/sub-1"},
 		{method: http.MethodDelete, path: factory.NwdafMLModelMonitorResURIPrefix + "/subscriptions/sub-1"},
+		{method: http.MethodPost, path: factory.NwdafMLModelTrainingResURIPrefix + "/subscriptions"},
+		{method: http.MethodPut, path: factory.NwdafMLModelTrainingResURIPrefix + "/subscriptions/sub-1"},
+		{method: http.MethodPatch, path: factory.NwdafMLModelTrainingResURIPrefix + "/subscriptions/sub-1"},
+		{method: http.MethodDelete, path: factory.NwdafMLModelTrainingResURIPrefix + "/subscriptions/sub-1"},
 	}
 	for _, request := range protectedRequests {
 		recorder := httptest.NewRecorder()
