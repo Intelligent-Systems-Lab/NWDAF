@@ -69,7 +69,9 @@ func TestMLModelRouteMatricesMatchRelease18Methods(t *testing.T) {
 
 const (
 	apiProvisionBody = `{"mLEventSubscs":[{"mLEvent":"UE_COMMUNICATION","mLEventFilter":{}}],` +
-		`"notifUri":"http://consumer.example/callback","futureField":{"release":18}}`
+		`"notifUri":"http://consumer.example/callback","suppFeats":"0","futureField":{"release":18}}`
+	apiProvisionUpdateBody = `{"mLEventSubscs":[{"mLEvent":"UE_COMMUNICATION","mLEventFilter":{}}],` +
+		`"notifUri":"http://consumer.example/callback"}`
 	apiRegistrationBody = `{"modelId":7,"consumerId":"44444444-4444-4444-8444-444444444444"}`
 	apiMonitorBody      = `{"modelIds":[1],"notificationUri":"http://consumer.example/callback",` +
 		`"notifCorrId":"corr-1"}`

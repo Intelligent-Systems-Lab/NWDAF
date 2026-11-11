@@ -31,7 +31,7 @@ func (s *Server) getMLModelTrainingRoutes() []Route {
 }
 
 func (s *Server) HandleCreateMLModelTraining(c *gin.Context) {
-	s.forwardWithBody(c, processor.TrainingSubscribe, jsonMediaType, message.TrainingSubscriptionRequest)
+	s.forwardWithBody(c, processor.TrainingSubscribe, jsonMediaType, message.TrainingSubscriptionCreation)
 }
 
 func (s *Server) HandleReplaceMLModelTraining(c *gin.Context) {

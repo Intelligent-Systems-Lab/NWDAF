@@ -7,16 +7,31 @@ const (
 	trainingAPI  = "TS29520_Nnwdaf_MLModelTraining.yaml"
 )
 
+// The supported features of the subscriptions that a POST creates (TS 29.520
+// tables 5.1.6.2.2-1, 5.4.6.2.2-1 and 5.5.6.2.2-1).
+var (
+	eventsFeatures    = suppliedFeatures("supportedFeatures", "5.1.6.2.2-1")
+	provisionFeatures = suppliedFeatures("suppFeats", "5.4.6.2.2-1")
+	trainingFeatures  = suppliedFeatures("suppFeats", "5.5.6.2.2-1")
+)
+
 // The NWDAF messages. A request body that creates or replaces a resource
 // differs from the representation in a response only where a clause tells
-// them apart.
+// them apart; the creation of a subscription and the reply to it carry its
+// supported features.
 var (
+	EventsSubscriptionCreation = newMessage(eventsAPI, "NnwdafEventsSubscription",
+		eventsSubscriptionRequest, eventsSubscription, eventsFeatures)
 	EventsSubscriptionRequest = newMessage(eventsAPI, "NnwdafEventsSubscription",
 		eventsSubscriptionRequest, eventsSubscription)
-	EventsSubscription  = newMessage(eventsAPI, "NnwdafEventsSubscription", eventsSubscription)
-	EventsNotifications = newArrayMessage(eventsAPI, "NnwdafEventsSubscriptionNotification",
+	EventsSubscriptionCreated = newMessage(eventsAPI, "NnwdafEventsSubscription", eventsSubscription, eventsFeatures)
+	EventsSubscription        = newMessage(eventsAPI, "NnwdafEventsSubscription", eventsSubscription)
+	EventsNotifications       = newArrayMessage(eventsAPI, "NnwdafEventsSubscriptionNotification",
 		eventsNotifications)
 
+	// ProvisionSubscriptionCreation is both the creation and its reply.
+	ProvisionSubscriptionCreation = newMessage(provisionAPI, "NwdafMLModelProvSubsc",
+		provisionSubscription, provisionFeatures)
 	ProvisionSubscription  = newMessage(provisionAPI, "NwdafMLModelProvSubsc", provisionSubscription)
 	ProvisionNotifications = newArrayMessage(provisionAPI, "NwdafMLModelProvNotif", provisionNotifications)
 
@@ -24,8 +39,12 @@ var (
 	MonitorSubscription = newMessage(monitorAPI, "MLModelMonitorSub", monitorSubscription)
 	MonitorNotification = newMessage(monitorAPI, "MLModelMonitorNotify", monitorNotification)
 
+	TrainingSubscriptionCreation = newMessage(trainingAPI, "NwdafMLModelTrainSubsc",
+		trainingSubscriptionRequest, trainingSubscriptionResource, trainingFeatures)
 	TrainingSubscriptionRequest = newMessage(trainingAPI, "NwdafMLModelTrainSubsc",
 		trainingSubscriptionRequest, trainingSubscriptionResource)
+	TrainingSubscriptionCreated = newMessage(trainingAPI, "NwdafMLModelTrainSubsc",
+		trainingSubscriptionResource, trainingFeatures)
 	TrainingSubscription      = newMessage(trainingAPI, "NwdafMLModelTrainSubsc", trainingSubscriptionResource)
 	TrainingSubscriptionPatch = newMessage(trainingAPI, "NwdafMLModelTrainSubscPatch",
 		trainingSubscriptionPatch)

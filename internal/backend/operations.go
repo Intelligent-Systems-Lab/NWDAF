@@ -38,8 +38,9 @@ func nwdafOperations() []standardOperation {
 			query: []string{"target-nf-type", "requester-nf-type"}, responses: retrieved(message.SearchResult.Check, true),
 		},
 		{
-			method: http.MethodPost, path: provisions, mediaType: jsonMediaType, request: message.ProvisionSubscription.Check,
-			callback: provisionCallback, responses: Created(message.ProvisionSubscription.Check),
+			method: http.MethodPost, path: provisions, mediaType: jsonMediaType,
+			request: message.ProvisionSubscriptionCreation.Check, callback: provisionCallback,
+			responses: Created(message.ProvisionSubscriptionCreation.Check),
 		},
 		{
 			method: http.MethodPut, path: provisions + "/:id", mediaType: jsonMediaType,
@@ -59,8 +60,8 @@ func nwdafOperations() []standardOperation {
 		{method: http.MethodDelete, path: monitors + "/:id", responses: NoContent()},
 		{
 			method: http.MethodPost, path: trainings, mediaType: jsonMediaType,
-			request:  message.TrainingSubscriptionRequest.Check,
-			callback: trainingCallback, responses: Created(message.TrainingSubscription.Check),
+			request:  message.TrainingSubscriptionCreation.Check,
+			callback: trainingCallback, responses: Created(message.TrainingSubscriptionCreated.Check),
 		},
 		{
 			method: http.MethodPatch, path: trainings + "/:id", mediaType: mergePatchMediaType,

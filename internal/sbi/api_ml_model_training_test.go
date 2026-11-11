@@ -67,7 +67,7 @@ func inboundCases() []inboundCase {
 		{
 			name: "Events subscription with an unknown event", method: http.MethodPost,
 			body: `{"notificationURI":"http://consumer.example/cb","evtReq":{"notifMethod":"ONE_TIME"},` +
-				`"eventSubscriptions":[{"event":"FUTURE_EVENT"}]}`,
+				`"eventSubscriptions":[{"event":"FUTURE_EVENT"}],"supportedFeatures":"0"}`,
 			handle: (*Server).HandleCreateSubscription,
 		},
 		{
@@ -86,6 +86,30 @@ func inboundCases() []inboundCase {
 		{
 			name: "patch with application/json", method: http.MethodPatch, body: `{"roundInd":1}`, handle: patch,
 			wantStatus: http.StatusUnsupportedMediaType,
+		},
+		// TS 29.520 tables 5.1.6.2.2-1, 5.4.6.2.2-1 and 5.5.6.2.2-1: the POST
+		// that creates a subscription supplies its supported features; an
+		// update need not.
+		{
+			name: "Events subscription without supportedFeatures", method: http.MethodPost,
+			body: `{"notificationURI":"http://consumer.example/cb","evtReq":{"notifMethod":"ONE_TIME"},` +
+				`"eventSubscriptions":[{"event":"NF_LOAD"}]}`,
+			handle: (*Server).HandleCreateSubscription, wantStatus: http.StatusBadRequest,
+			wantCause: "MANDATORY_IE_MISSING", wantParam: "/supportedFeatures",
+		},
+		{
+			name: "provision without suppFeats", method: http.MethodPost, body: apiProvisionUpdateBody,
+			handle: (*Server).HandleCreateMLModelProvision, wantStatus: http.StatusBadRequest,
+			wantCause: "MANDATORY_IE_MISSING", wantParam: "/suppFeats",
+		},
+		{
+			name: "provision update without suppFeats", method: http.MethodPut, body: apiProvisionUpdateBody,
+			handle: (*Server).HandleReplaceMLModelProvision,
+		},
+		{
+			name: "training without suppFeats", method: http.MethodPost,
+			body:   strings.Replace(apiCandidateTrainingBody(), `"suppFeats":"4",`, "", 1),
+			handle: create, wantStatus: http.StatusBadRequest, wantCause: "MANDATORY_IE_MISSING", wantParam: "/suppFeats",
 		},
 	}
 }

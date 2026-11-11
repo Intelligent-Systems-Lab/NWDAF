@@ -340,3 +340,24 @@ func eventsNotifications(body []byte) []Violation {
 	}
 	return violations
 }
+
+// suppliedFeatures: the member with the supported features "shall be
+// supplied" in the POST request that creates a subscription and in the
+// NWDAF's reply to it (TS 29.520 tables 5.1.6.2.2-1, 5.4.6.2.2-1 and
+// 5.5.6.2.2-1). An update does not need it.
+func suppliedFeatures(member, table string) clause {
+	return func(body []byte) []Violation {
+		object, ok := decode[map[string]json.RawMessage](body)
+		if !ok {
+			return nil
+		}
+		if _, present := object[member]; present {
+			return nil
+		}
+		return []Violation{{
+			Param:   "/" + member,
+			Reason:  "is mandatory in the creation of a subscription and its reply (TS 29.520 table " + table + ")",
+			Missing: true,
+		}}
+	}
+}

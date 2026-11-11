@@ -55,7 +55,7 @@ func (s *Server) getMLModelMonitorRoutes() []Route {
 }
 
 func (s *Server) HandleCreateMLModelProvision(c *gin.Context) {
-	s.forwardWithBody(c, processor.ProvisionSubscribe, jsonMediaType, message.ProvisionSubscription)
+	s.forwardWithBody(c, processor.ProvisionSubscribe, jsonMediaType, message.ProvisionSubscriptionCreation)
 }
 
 func (s *Server) HandleReplaceMLModelProvision(c *gin.Context) {

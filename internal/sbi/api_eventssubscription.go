@@ -11,7 +11,7 @@ import (
 // HandleCreateSubscription handles POST /subscriptions
 func (s *Server) HandleCreateSubscription(c *gin.Context) {
 	logger.SBILog.Info("Handle CreateSubscription")
-	s.forwardWithBody(c, processor.EventsSubscribe, jsonMediaType, message.EventsSubscriptionRequest)
+	s.forwardWithBody(c, processor.EventsSubscribe, jsonMediaType, message.EventsSubscriptionCreation)
 }
 
 // HandleUpdateSubscription handles PUT /subscriptions/:subscriptionId

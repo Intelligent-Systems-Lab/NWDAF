@@ -108,6 +108,7 @@ func forwardRequest(
 }
 
 const (
+	systemFailure           = "SYSTEM_FAILURE"
 	jsonType                = "application/json"
 	monitorRegistrationBody = `{"modelId":7,"consumerId":"44444444-4444-4444-8444-444444444444",` +
 		`"futureField":{"kept":true}}`
@@ -279,9 +280,10 @@ func TestForwardOperationKeepsUnknownFieldsOfEveryOperation(t *testing.T) {
 		body      string
 	}{
 		{"Events Subscribe", EventsSubscribe, `{"eventSubscriptions":[{"event":"UE_COMM"}],` +
-			`"notificationURI":"http://consumer.example/events","futureField":1}`},
+			`"notificationURI":"http://consumer.example/events","supportedFeatures":"0","futureField":1}`},
 		{"Provision Subscribe", ProvisionSubscribe, `{"mLEventSubscs":[{"mLEvent":"UE_COMMUNICATION",` +
-			`"mLEventFilter":{},"futureNested":true}],"notifUri":"http://consumer.example/provision","futureField":1}`},
+			`"mLEventFilter":{},"futureNested":true}],"notifUri":"http://consumer.example/provision",` +
+			`"suppFeats":"0","futureField":1}`},
 		{"Monitor Subscribe", MonitorSubscribe, monitorSubscriptionBody},
 	}
 	for _, tc := range cases {
@@ -302,6 +304,68 @@ func TestForwardOperationKeepsUnknownFieldsOfEveryOperation(t *testing.T) {
 			}
 			if string(backend.body) != tc.body || response.Body.String() != tc.body {
 				t.Fatalf("backend received %s, response %s", backend.body, response.Body)
+			}
+		})
+	}
+}
+
+// TS 29.520 tables 5.1.6.2.2-1, 5.4.6.2.2-1 and 5.5.6.2.2-1: the NWDAF
+// supplies the supported features in its reply to the creation of a
+// subscription, so a backend reply without them is answered 500; the reply
+// to an update need not carry them.
+func TestBackendRepliesToCreationsCarryTheSupportedFeatures(t *testing.T) {
+	const (
+		provision = `{"mLEventSubscs":[{"mLEvent":"UE_COMMUNICATION","mLEventFilter":{}}],` +
+			`"notifUri":"http://consumer.example/provision"}`
+		training = `{"mLEventSubscs":[{"mLEvent":"UE_COMMUNICATION","mLEventFilter":{},"modelInterInfo":"b1"}],` +
+			`"notifUri":"http://server.example/training","notifCorreId":"c1"}`
+	)
+	cases := []struct {
+		name       string
+		operation  Operation
+		status     int
+		body       string
+		wantStatus int32
+	}{
+		{
+			name: "Events Subscribe", operation: EventsSubscribe, status: http.StatusCreated,
+			body:       `{"eventSubscriptions":[{"event":"NF_LOAD"}],"notificationURI":"http://consumer.example/events"}`,
+			wantStatus: http.StatusInternalServerError,
+		},
+		{
+			name: "Provision Subscribe", operation: ProvisionSubscribe, status: http.StatusCreated, body: provision,
+			wantStatus: http.StatusInternalServerError,
+		},
+		{
+			name: "Training Subscribe", operation: TrainingSubscribe, status: http.StatusCreated, body: training,
+			wantStatus: http.StatusInternalServerError,
+		},
+		{name: "Provision Update", operation: ProvisionUpdate, status: http.StatusOK, body: provision},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			backend := newBackendRecorder(t, backendAnswer{
+				status: tc.status, contentType: jsonType, location: "http://127.0.0.1:8080/resource/1", body: tc.body,
+			})
+			processor := forwardTestProcessor(backend.server.URL, backend.server.URL)
+
+			method := http.MethodPost
+			if tc.operation == ProvisionUpdate {
+				method = http.MethodPut
+			}
+
+			response, problem := forwardRequest(t, processor, tc.operation, method, "/api/v1/subscriptions/1",
+				jsonType, tc.body)
+
+			if tc.wantStatus == 0 {
+				if problem != nil || response.Code != tc.status {
+					t.Fatalf("response = %d, problem = %+v", response.Code, problem)
+				}
+				return
+			}
+			if problem == nil || problem.Status != tc.wantStatus || problem.Cause != systemFailure ||
+				response.Body.Len() != 0 {
+				t.Fatalf("problem = %+v, response body %s", problem, response.Body)
 			}
 		})
 	}

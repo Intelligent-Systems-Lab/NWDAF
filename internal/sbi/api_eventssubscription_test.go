@@ -75,7 +75,7 @@ func TestHandleCreateSubscription_RejectsOversizedBody(t *testing.T) {
 func TestEventsSubscriptionHandlersForwardTheirOperation(t *testing.T) {
 	body := `{"notificationURI":"http://consumer.example/callback",` +
 		`"eventSubscriptions":[{"event":"UE_COMMUNICATION","tgtUe":{"supis":["imsi-466920000000001"]}}],` +
-		`"evtReq":{"notifMethod":"PERIODIC","repPeriod":1},"futureField":1}`
+		`"evtReq":{"notifMethod":"PERIODIC","repPeriod":1},"supportedFeatures":"0","futureField":1}`
 	tests := []struct {
 		name      string
 		method    string

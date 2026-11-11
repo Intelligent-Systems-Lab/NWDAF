@@ -49,10 +49,12 @@ var (
 )
 
 var operationContracts = map[Operation]operationContract{
-	EventsSubscribe:      {role: factory.RoleAnLF, responses: backend.Created(checkEventsSubscription)},
-	EventsUpdate:         {role: factory.RoleAnLF, responses: backend.Updated(checkEventsSubscription)},
-	EventsUnsubscribe:    {role: factory.RoleAnLF, responses: backend.NoContent()},
-	ProvisionSubscribe:   {role: factory.RoleMTLF, responses: backend.Created(checkProvisionSubscription)},
+	EventsSubscribe:   {role: factory.RoleAnLF, responses: backend.Created(message.EventsSubscriptionCreated.Check)},
+	EventsUpdate:      {role: factory.RoleAnLF, responses: backend.Updated(checkEventsSubscription)},
+	EventsUnsubscribe: {role: factory.RoleAnLF, responses: backend.NoContent()},
+	ProvisionSubscribe: {
+		role: factory.RoleMTLF, responses: backend.Created(message.ProvisionSubscriptionCreation.Check),
+	},
 	ProvisionUpdate:      {role: factory.RoleMTLF, responses: backend.Updated(checkProvisionSubscription)},
 	ProvisionUnsubscribe: {role: factory.RoleMTLF, responses: backend.NoContent()},
 	MonitorRegister:      {role: factory.RoleMTLF, responses: backend.Created(checkMonitorRegistration)},
@@ -60,7 +62,7 @@ var operationContracts = map[Operation]operationContract{
 	MonitorSubscribe:     {role: factory.RoleAnLF, responses: backend.Created(checkMonitorSubscription)},
 	MonitorUpdate:        {role: factory.RoleAnLF, responses: backend.Updated(checkMonitorSubscription)},
 	MonitorUnsubscribe:   {role: factory.RoleAnLF, responses: backend.NoContent()},
-	TrainingSubscribe:    {role: factory.RoleMTLF, responses: backend.Created(checkTrainingSubscription)},
+	TrainingSubscribe:    {role: factory.RoleMTLF, responses: backend.Created(message.TrainingSubscriptionCreated.Check)},
 	TrainingUpdate:       {role: factory.RoleMTLF, responses: backend.Updated(checkTrainingSubscription)},
 	TrainingModify:       {role: factory.RoleMTLF, responses: backend.Updated(checkTrainingSubscription)},
 	TrainingUnsubscribe:  {role: factory.RoleMTLF, responses: backend.NoContent()},

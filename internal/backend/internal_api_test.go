@@ -205,7 +205,7 @@ func TestMonitorSubscribeRewritesCallbackAndReturnsPeerResponse(t *testing.T) {
 func TestCallbackRewriteUsesTheRoleWhoseEndpointPrefixesTheCallback(t *testing.T) {
 	provision := func(notifURI string) string {
 		return `{"mLEventSubscs":[{"mLEvent":"UE_COMMUNICATION","mLEventFilter":{}}],` +
-			`"notifUri":"` + notifURI + `"}`
+			`"notifUri":"` + notifURI + `","suppFeats":"0"}`
 	}
 	cases := []struct {
 		name     string
@@ -513,17 +513,21 @@ func TestNoPeerResponseIsAnsweredByGo(t *testing.T) {
 	}
 }
 
-func TestRequestsGoCannotSendAreAnswered400AndNotSent(t *testing.T) {
+type unsendableCase struct {
+	name      string
+	request   internalRequest
+	target    string
+	wantParam string
+	wantCause string
+}
+
+// unsendableCases are requests that Go does not send, with the member and
+// cause of the 400 that answers them.
+func unsendableCases() []unsendableCase {
 	monitor := func(callback string) string {
 		return `{"modelIds":[1],"notificationUri":"` + callback + `","notifCorrId":"c1"}`
 	}
-	cases := []struct {
-		name      string
-		request   internalRequest
-		target    string
-		wantParam string
-		wantCause string
-	}{
+	return []unsendableCase{
 		{
 			name: "missing target API root", wantParam: backend.TargetAPIRootHeader, wantCause: "MANDATORY_IE_MISSING",
 			request: internalRequest{method: http.MethodDelete, path: "/nnwdaf-mlmodelprovision/v1/subscriptions/1"},
@@ -556,12 +560,33 @@ func TestRequestsGoCannotSendAreAnswered400AndNotSent(t *testing.T) {
 			},
 		},
 		{
+			// TS 29.520 table 5.4.6.2.2-1.
+			name: "provision subscription without suppFeats", wantParam: "/suppFeats", wantCause: "MANDATORY_IE_MISSING",
+			request: internalRequest{
+				method: http.MethodPost, path: "/nnwdaf-mlmodelprovision/v1/subscriptions", contentType: jsonType,
+				body: `{"mLEventSubscs":[{"mLEvent":"UE_COMMUNICATION","mLEventFilter":{}}],` +
+					`"notifUri":"http://127.0.0.1:9292/callbacks/provision/1"}`,
+			},
+		},
+		{
+			// TS 29.520 table 5.5.6.2.2-1.
+			name: "training subscription without suppFeats", wantParam: "/suppFeats", wantCause: "MANDATORY_IE_MISSING",
+			request: internalRequest{
+				method: http.MethodPost, path: "/nnwdaf-mlmodeltraining/v1/subscriptions", contentType: jsonType,
+				body: `{"mLEventSubscs":[{"mLEvent":"UE_COMMUNICATION","mLEventFilter":{},"modelInterInfo":"b1"}],` +
+					`"notifUri":"http://127.0.0.1:9292/callbacks/training/1","notifCorreId":"c1"}`,
+			},
+		},
+		{
 			name: "discovery without requester-nf-type", wantParam: "requester-nf-type",
 			wantCause: "MANDATORY_QUERY_PARAM_MISSING",
 			request:   internalRequest{method: http.MethodGet, path: "/nnrf-disc/v1/nf-instances?target-nf-type=ADRF"},
 		},
 	}
-	for _, tc := range cases {
+}
+
+func TestRequestsGoCannotSendAreAnswered400AndNotSent(t *testing.T) {
+	for _, tc := range unsendableCases() {
 		t.Run(tc.name, func(t *testing.T) {
 			nf := newPeer(t, answer{status: http.StatusNoContent})
 			cfg := testConfig()
