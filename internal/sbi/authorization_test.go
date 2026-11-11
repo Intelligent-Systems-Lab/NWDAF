@@ -12,8 +12,8 @@ import (
 
 	nwdaf_context "github.com/free5gc/nwdaf/internal/context"
 	"github.com/free5gc/nwdaf/internal/util"
+	"github.com/free5gc/nwdaf/pkg/app"
 	"github.com/free5gc/nwdaf/pkg/factory"
-	"github.com/free5gc/nwdaf/pkg/mockapp"
 	"github.com/free5gc/openapi/models"
 )
 
@@ -168,7 +168,7 @@ func TestNewServerWiresAuthorizationForAllPublicNwdafServices(t *testing.T) {
 	}}
 	authorizationCtx := &nwdaf_context.NWDAFContext{}
 	authorizationCtx.RecordOAuth2Required("http://nrf/nnrf-nfm/v1/nf-instances/nwdaf")
-	mockApp := mockapp.NewMockApp(ctrl)
+	mockApp := app.NewMockApp(ctrl)
 	mockApp.EXPECT().Config().Return(cfg).AnyTimes()
 	mockApp.EXPECT().Context().Return(authorizationCtx).AnyTimes()
 

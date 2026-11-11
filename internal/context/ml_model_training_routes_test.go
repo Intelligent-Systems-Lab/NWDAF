@@ -3,7 +3,7 @@ package context
 import "testing"
 
 func TestMLModelTrainingRouteCorrelationIsUniqueAndCloned(t *testing.T) {
-	Init()
+	InitWithNFInstanceID("")
 	ctx := GetSelf()
 	round := int64(2)
 	route := MLModelTrainingSubscriptionRoute{
@@ -47,7 +47,7 @@ func TestMLModelTrainingRouteCorrelationIsUniqueAndCloned(t *testing.T) {
 }
 
 func TestMLModelTrainingRoutesScopePeerIDAndKeepCallbackIdentity(t *testing.T) {
-	Init()
+	InitWithNFInstanceID("")
 	ctx := GetSelf()
 	for _, peer := range []struct{ owner, callback, correlation string }{
 		{"peer-a", "callback-a", "correlation-a"},

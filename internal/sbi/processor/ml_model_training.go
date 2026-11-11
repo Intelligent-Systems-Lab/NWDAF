@@ -64,10 +64,10 @@ func (p *Processor) handleCreateLocalMLModelTraining(
 		return nil, mlModelTrainingValidationProblem(validationErr)
 	}
 	if p.mtlfMLModelBackend == nil {
-		return nil, mlModelUnavailableProblem()
+		return nil, backend.RoleNotConfiguredProblem(factory.RoleMTLF)
 	}
 	backendBody, err := replaceTrainingNotificationURI(
-		body, p.mtlfCallbackURI(mlModelTrainingCallbackPath),
+		body, p.internalCallbackURI(mlModelTrainingCallbackPath),
 	)
 	if err != nil {
 		return nil, malformedMLModelProblem(err)
@@ -287,7 +287,7 @@ func (p *Processor) handleCreateRemoteMLModelTraining(
 	p.mlModelMu.Unlock()
 	return &backend.StandardResponse{
 		StatusCode: http.StatusCreated,
-		Location: p.mtlfCallbackURI("/internal/v1/ml-model-training/targets/" +
+		Location: p.internalCallbackURI("/internal/v1/ml-model-training/targets/" +
 			url.PathEscape(target.NFInstanceID) + "/subscriptions/" + url.PathEscape(peerResourceID)),
 		ContentType: "application/json",
 		Body:        backendView,
@@ -378,7 +378,7 @@ func (p *Processor) handleReplaceMLModelTraining(
 			restoreActiveMLModelRoute(&route.PeerRoute)
 			nwdafContext.UpdateMLModelTrainingSubscriptionRoute(route)
 			p.mlModelMu.Unlock()
-			return nil, mlModelUnavailableProblem()
+			return nil, backend.RoleNotConfiguredProblem(factory.RoleMTLF)
 		}
 	}
 	p.mlModelMu.Unlock()
@@ -563,7 +563,7 @@ func (p *Processor) handlePatchMLModelTraining(
 			restoreActiveMLModelRoute(&route.PeerRoute)
 			nwdafContext.UpdateMLModelTrainingSubscriptionRoute(route)
 			p.mlModelMu.Unlock()
-			return nil, mlModelUnavailableProblem()
+			return nil, backend.RoleNotConfiguredProblem(factory.RoleMTLF)
 		}
 	}
 	p.mlModelMu.Unlock()
@@ -719,7 +719,7 @@ func (p *Processor) handleDeleteMLModelTraining(
 			route.PeerRoute.LifecycleState = previousLifecycle
 			nwdafContext.UpdateMLModelTrainingSubscriptionRoute(route)
 			p.mlModelMu.Unlock()
-			return nil, mlModelUnavailableProblem()
+			return nil, backend.RoleNotConfiguredProblem(factory.RoleMTLF)
 		}
 	}
 	p.mlModelMu.Unlock()
@@ -855,7 +855,7 @@ func (p *Processor) HandleMLModelTrainingNotification(
 	if route.Destination == nwdaf_context.MLModelRoutePartyMTLFBackend {
 		if p.mtlfMLModelBackend == nil {
 			p.mlModelMu.Unlock()
-			return nil, mlModelUnavailableProblem()
+			return nil, backend.RoleNotConfiguredProblem(factory.RoleMTLF)
 		}
 	}
 	p.mlModelMu.Unlock()
@@ -1133,7 +1133,7 @@ func trainingRouteCallbackURI(
 	if route.PeerRoute.SelectedTarget != nil {
 		return p.publicMLModelCallbackURI("ml-model-training", route.CallbackRouteID)
 	}
-	return p.mtlfCallbackURI(mlModelTrainingCallbackPath)
+	return p.internalCallbackURI(mlModelTrainingCallbackPath)
 }
 
 func replaceTrainingNotificationURI(body []byte, uri string) ([]byte, error) {

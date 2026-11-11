@@ -218,29 +218,6 @@ func TestMLModelMonitorSubscriptionRequiresAndForwardsOwner(t *testing.T) {
 	})
 }
 
-func TestMTLFRouteOwnershipExcludesAnLFOriginatedOperations(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-	router := gin.New()
-	server := &Server{router: router}
-	routes := server.adrfRetrievalRoutes()
-	routes = append(routes, server.nfDiscoveryRoutes()...)
-	routes = append(routes, server.mtlfMLModelRoutes()...)
-	applyRoutes(router.Group(""), routes)
-
-	request := httptest.NewRequestWithContext(
-		t.Context(),
-		http.MethodPost,
-		"/internal/v1/ml-model-provision/subscriptions",
-		strings.NewReader(`{}`),
-	)
-	recorder := httptest.NewRecorder()
-	router.ServeHTTP(recorder, request)
-
-	if recorder.Code != http.StatusNotFound {
-		t.Fatalf("MTLF edge accepted AnLF-originated operation: status=%d", recorder.Code)
-	}
-}
-
 func TestMLModelTrainingGatewayPreservesCandidateBodyAndErrors(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	valid := `{

@@ -69,7 +69,7 @@ func TestStartOwnedServersStartsAndStopsAllListeners(t *testing.T) {
 	}
 
 	assertPortOpen(t, cfg.GetSbiBindingAddr())
-	assertPortOpen(t, cfg.GetAnlfServerBindingAddr())
+	assertPortOpen(t, cfg.GetBackendBindingAddr())
 
 	app.stopOwnedServers()
 	waitForWaitGroup(t, &app.wg)
@@ -77,12 +77,8 @@ func TestStartOwnedServersStartsAndStopsAllListeners(t *testing.T) {
 
 func TestNewAppDoesNotRequireRunningBackends(t *testing.T) {
 	cfg := newFreeLifecycleTestConfig(t)
-	cfg.Configuration.AnlfBackend = &factory.AnlfBackendConfig{
-		Enabled: true, Endpoint: "http://127.0.0.1:1", RequestTimeout: 1,
-	}
-	cfg.Configuration.MtlfBackend = &factory.MtlfBackendConfig{
-		Enabled: true, Endpoint: "http://127.0.0.1:2", RequestTimeout: 1,
-	}
+	cfg.Configuration.Backend.Anlf = &factory.RoleEndpoint{Endpoint: "http://127.0.0.1:1"}
+	cfg.Configuration.Backend.Mtlf = &factory.RoleEndpoint{Endpoint: "http://127.0.0.1:2"}
 
 	app, err := NewApp(context.Background(), cfg)
 	if err != nil {
@@ -112,19 +108,17 @@ func TestStartOwnedServersStartsAndStopsHttpsSbiListener(t *testing.T) {
 	}
 
 	assertTLSPortOpen(t, cfg.GetSbiBindingAddr())
-	assertPortOpen(t, cfg.GetAnlfServerBindingAddr())
+	assertPortOpen(t, cfg.GetBackendBindingAddr())
 
 	app.stopOwnedServers()
 	waitForWaitGroup(t, &app.wg)
 }
 
-func TestStartOwnedServersCleansUpOnAuxiliaryBindFailure(t *testing.T) {
+func TestStartOwnedServersLeavesBackendClosedOnSbiBindFailure(t *testing.T) {
 	sbiBlocker, sbiPort := takeOccupiedPort(t)
 	defer closeListener(t, sbiBlocker)
 
-	anlfPort := takeFreePort(t)
-	mtlfPort := takeFreePort(t)
-	cfg := newLifecycleTestConfig(t, sbiPort, anlfPort, mtlfPort)
+	cfg := newLifecycleTestConfig(t, sbiPort, takeFreePort(t))
 	app, err := NewApp(context.Background(), cfg)
 	if err != nil {
 		t.Fatalf("NewApp() error = %v", err)
@@ -136,7 +130,7 @@ func TestStartOwnedServersCleansUpOnAuxiliaryBindFailure(t *testing.T) {
 		t.Fatal("startOwnedServers() error = nil, want bind failure")
 	}
 
-	assertPortClosedEventually(t, cfg.GetAnlfServerBindingAddr())
+	assertPortClosedEventually(t, cfg.GetBackendBindingAddr())
 	waitForWaitGroup(t, &app.wg)
 }
 
@@ -155,7 +149,7 @@ func TestStartOwnedServersCleansUpOnMissingHttpsTLSConfig(t *testing.T) {
 		t.Fatal("startOwnedServers() error = nil, want missing TLS config failure")
 	}
 
-	assertPortClosedEventually(t, cfg.GetAnlfServerBindingAddr())
+	assertPortClosedEventually(t, cfg.GetBackendBindingAddr())
 	waitForWaitGroup(t, &app.wg)
 }
 
@@ -179,7 +173,7 @@ func TestStartRuntimeRegistersBeforeStartingOwnedListeners(t *testing.T) {
 	fake := &fakeNFManagement{
 		registerFn: func(context.Context) (consumer.RegistrationResult, error) {
 			registrationObservedClosedListeners = !portIsOpen(cfg.GetSbiBindingAddr()) &&
-				!portIsOpen(cfg.GetAnlfServerBindingAddr())
+				!portIsOpen(cfg.GetBackendBindingAddr())
 			return consumer.RegistrationResult{ResourceURI: "http://nrf/nnrf-nfm/v1/nf-instances/id"}, nil
 		},
 	}
@@ -192,7 +186,7 @@ func TestStartRuntimeRegistersBeforeStartingOwnedListeners(t *testing.T) {
 		t.Fatal("NRF registration did not occur before listener startup")
 	}
 	assertPortOpen(t, cfg.GetSbiBindingAddr())
-	assertPortOpen(t, cfg.GetAnlfServerBindingAddr())
+	assertPortOpen(t, cfg.GetBackendBindingAddr())
 
 	app.Terminate()
 	waitForWaitGroup(t, &app.wg)
@@ -217,7 +211,7 @@ func TestStartRuntimeLeavesListenersClosedOnRegistrationFailure(t *testing.T) {
 	if startErr := app.startRuntime(); startErr == nil {
 		t.Fatal("startRuntime() error = nil, want registration failure")
 	}
-	if portIsOpen(cfg.GetSbiBindingAddr()) || portIsOpen(cfg.GetAnlfServerBindingAddr()) {
+	if portIsOpen(cfg.GetSbiBindingAddr()) || portIsOpen(cfg.GetBackendBindingAddr()) {
 		t.Fatal("owned listener opened after terminal registration failure")
 	}
 	if fake.deregisters != 0 {
@@ -251,7 +245,7 @@ func TestRunTreatsRegistrationCancellationAsGracefulShutdown(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("registration did not start")
 	}
-	if portIsOpen(cfg.GetSbiBindingAddr()) || portIsOpen(cfg.GetAnlfServerBindingAddr()) {
+	if portIsOpen(cfg.GetSbiBindingAddr()) || portIsOpen(cfg.GetBackendBindingAddr()) {
 		t.Fatal("owned listener opened while NRF registration was in progress")
 	}
 	cancel()
@@ -277,23 +271,7 @@ func TestStartRuntimeKeepsListenersClosedUntilRegistrationRecovers(t *testing.T)
 	attemptObserved := make(chan int)
 	advanceRegistration := make(chan struct{})
 	app.nrfManagement = &fakeNFManagement{
-		registerFn: func(ctx context.Context) (consumer.RegistrationResult, error) {
-			for attempt := 1; attempt <= 2; attempt++ {
-				select {
-				case attemptObserved <- attempt:
-				case <-ctx.Done():
-					return consumer.RegistrationResult{}, ctx.Err()
-				}
-				select {
-				case <-advanceRegistration:
-				case <-ctx.Done():
-					return consumer.RegistrationResult{}, ctx.Err()
-				}
-			}
-			return consumer.RegistrationResult{
-				ResourceURI: "http://nrf/nnrf-nfm/v1/nf-instances/id",
-			}, nil
-		},
+		registerFn: steppedRegistration(2, attemptObserved, advanceRegistration),
 	}
 
 	startResult := make(chan error, 1)
@@ -310,7 +288,7 @@ func TestStartRuntimeKeepsListenersClosedUntilRegistrationRecovers(t *testing.T)
 		case <-time.After(time.Second):
 			t.Fatalf("registration attempt %d was not observed", wantAttempt)
 		}
-		if portIsOpen(cfg.GetSbiBindingAddr()) || portIsOpen(cfg.GetAnlfServerBindingAddr()) {
+		if portIsOpen(cfg.GetSbiBindingAddr()) || portIsOpen(cfg.GetBackendBindingAddr()) {
 			t.Fatalf("owned listener opened during registration attempt %d", wantAttempt)
 		}
 		advanceRegistration <- struct{}{}
@@ -325,10 +303,36 @@ func TestStartRuntimeKeepsListenersClosedUntilRegistrationRecovers(t *testing.T)
 		t.Fatal("startRuntime() did not complete after registration recovery")
 	}
 	assertPortOpen(t, cfg.GetSbiBindingAddr())
-	assertPortOpen(t, cfg.GetAnlfServerBindingAddr())
+	assertPortOpen(t, cfg.GetBackendBindingAddr())
 
 	app.Terminate()
 	waitForWaitGroup(t, &app.wg)
+}
+
+// steppedRegistration fails attempts-1 times and then succeeds; each attempt
+// is reported on observed and waits on advance before it ends.
+func steppedRegistration(
+	attempts int,
+	observed chan<- int,
+	advance <-chan struct{},
+) func(context.Context) (consumer.RegistrationResult, error) {
+	return func(ctx context.Context) (consumer.RegistrationResult, error) {
+		for attempt := 1; attempt <= attempts; attempt++ {
+			select {
+			case observed <- attempt:
+			case <-ctx.Done():
+				return consumer.RegistrationResult{}, ctx.Err()
+			}
+			select {
+			case <-advance:
+			case <-ctx.Done():
+				return consumer.RegistrationResult{}, ctx.Err()
+			}
+		}
+		return consumer.RegistrationResult{
+			ResourceURI: "http://nrf/nnrf-nfm/v1/nf-instances/id",
+		}, nil
+	}
 }
 
 func TestStartRuntimeCleansUpMalformedRegistrationSuccess(t *testing.T) {
@@ -358,7 +362,7 @@ func TestStartRuntimeCleansUpMalformedRegistrationSuccess(t *testing.T) {
 	if app.nwdafCtx.RegistrationState().Registered {
 		t.Fatal("registration remained active after malformed-success cleanup")
 	}
-	if portIsOpen(cfg.GetSbiBindingAddr()) || portIsOpen(cfg.GetAnlfServerBindingAddr()) {
+	if portIsOpen(cfg.GetSbiBindingAddr()) || portIsOpen(cfg.GetBackendBindingAddr()) {
 		t.Fatal("owned listener opened after malformed registration success")
 	}
 }
@@ -388,7 +392,7 @@ func TestStartRuntimeContinuesAfterOAuth2RequiredRegistration(t *testing.T) {
 	if !state.Registered || !state.OAuth2Required || state.ResourceURI != resourceURI {
 		t.Fatalf("registration state = %+v", state)
 	}
-	if !portIsOpen(cfg.GetSbiBindingAddr()) || !portIsOpen(cfg.GetAnlfServerBindingAddr()) {
+	if !portIsOpen(cfg.GetSbiBindingAddr()) || !portIsOpen(cfg.GetBackendBindingAddr()) {
 		t.Fatal("owned listener did not open after OAuth-required registration response")
 	}
 
@@ -444,9 +448,9 @@ func TestLogOAuthCertificateStateReportsMissingAndUnusableMaterial(t *testing.T)
 }
 
 func TestStartRuntimeDeregistersAfterPostRegistrationListenerFailure(t *testing.T) {
-	anlfBlocker, anlfPort := takeOccupiedPort(t)
-	defer closeListener(t, anlfBlocker)
-	cfg := newLifecycleTestConfig(t, takeFreePort(t), anlfPort, takeFreePort(t))
+	backendBlocker, backendPort := takeOccupiedPort(t)
+	defer closeListener(t, backendBlocker)
+	cfg := newLifecycleTestConfig(t, takeFreePort(t), backendPort)
 	app, err := NewApp(context.Background(), cfg)
 	if err != nil {
 		t.Fatalf("NewApp() error = %v", err)
@@ -472,60 +476,77 @@ func TestStartRuntimeDeregistersAfterPostRegistrationListenerFailure(t *testing.
 	assertPortClosedEventually(t, cfg.GetSbiBindingAddr())
 }
 
-func TestStartRuntimeOAuthRollbackUsesProtectedDeregistration(t *testing.T) {
-	var tokenRequests atomic.Int32
-	var deregistrationRequests atomic.Int32
-	var protectedDeregistration atomic.Bool
-	server := httptest.NewServer(h2c.NewHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch {
-		case r.Method == http.MethodPut && strings.HasPrefix(r.URL.Path, "/nnrf-nfm/v1/nf-instances/"):
-			var profile models.NrfNfManagementNfProfile
-			if err := json.NewDecoder(r.Body).Decode(&profile); err != nil {
-				t.Errorf("decode registration profile: %v", err)
-				w.WriteHeader(http.StatusBadRequest)
-				return
-			}
-			profile.CustomInfo = map[string]interface{}{"oauth2": true}
-			w.Header().Set("Content-Type", "application/json")
-			w.Header().Set("Location", serverURL(r)+r.URL.Path)
-			w.WriteHeader(http.StatusCreated)
-			if err := json.NewEncoder(w).Encode(profile); err != nil {
-				t.Errorf("encode registration profile: %v", err)
-			}
-		case r.Method == http.MethodPost && r.URL.Path == "/oauth2/token":
-			tokenRequests.Add(1)
-			if err := r.ParseForm(); err != nil {
-				t.Errorf("parse access token form: %v", err)
-			}
-			if got := r.Form.Get("scope"); got != string(models.ServiceName_NNRF_NFM) {
-				t.Errorf("access token scope = %q, want %q", got, models.ServiceName_NNRF_NFM)
-			}
-			w.Header().Set("Content-Type", "application/json")
-			if err := json.NewEncoder(w).Encode(models.NrfAccessTokenAccessTokenRsp{
-				AccessToken: "rollback-token",
-				TokenType:   "Bearer",
-				ExpiresIn:   300,
-				Scope:       string(models.ServiceName_NNRF_NFM),
-			}); err != nil {
-				t.Errorf("encode access token response: %v", err)
-			}
-		case r.Method == http.MethodDelete && strings.HasPrefix(r.URL.Path, "/nnrf-nfm/v1/nf-instances/"):
-			deregistrationRequests.Add(1)
-			if r.Header.Get("Authorization") != "Bearer rollback-token" {
-				w.WriteHeader(http.StatusUnauthorized)
-				return
-			}
-			protectedDeregistration.Store(true)
-			w.WriteHeader(http.StatusNoContent)
-		default:
-			http.NotFound(w, r)
+// oauthNRF is an NRF that requires OAuth2 and accepts a deregistration only
+// with the token it issued.
+type oauthNRF struct {
+	t                       *testing.T
+	tokenRequests           atomic.Int32
+	deregistrationRequests  atomic.Int32
+	protectedDeregistration atomic.Bool
+}
+
+func (n *oauthNRF) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	switch {
+	case r.Method == http.MethodPut && strings.HasPrefix(r.URL.Path, "/nnrf-nfm/v1/nf-instances/"):
+		n.register(w, r)
+	case r.Method == http.MethodPost && r.URL.Path == "/oauth2/token":
+		n.issueToken(w, r)
+	case r.Method == http.MethodDelete && strings.HasPrefix(r.URL.Path, "/nnrf-nfm/v1/nf-instances/"):
+		n.deregistrationRequests.Add(1)
+		if r.Header.Get("Authorization") != "Bearer rollback-token" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
 		}
-	}), &http2.Server{}))
+		n.protectedDeregistration.Store(true)
+		w.WriteHeader(http.StatusNoContent)
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+func (n *oauthNRF) register(w http.ResponseWriter, r *http.Request) {
+	var profile models.NrfNfManagementNfProfile
+	if err := json.NewDecoder(r.Body).Decode(&profile); err != nil {
+		n.t.Errorf("decode registration profile: %v", err)
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	profile.CustomInfo = map[string]interface{}{"oauth2": true}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Location", serverURL(r)+r.URL.Path)
+	w.WriteHeader(http.StatusCreated)
+	if err := json.NewEncoder(w).Encode(profile); err != nil {
+		n.t.Errorf("encode registration profile: %v", err)
+	}
+}
+
+func (n *oauthNRF) issueToken(w http.ResponseWriter, r *http.Request) {
+	n.tokenRequests.Add(1)
+	if err := r.ParseForm(); err != nil {
+		n.t.Errorf("parse access token form: %v", err)
+	}
+	if got := r.Form.Get("scope"); got != string(models.ServiceName_NNRF_NFM) {
+		n.t.Errorf("access token scope = %q, want %q", got, models.ServiceName_NNRF_NFM)
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if err := json.NewEncoder(w).Encode(models.NrfAccessTokenAccessTokenRsp{
+		AccessToken: "rollback-token",
+		TokenType:   "Bearer",
+		ExpiresIn:   300,
+		Scope:       string(models.ServiceName_NNRF_NFM),
+	}); err != nil {
+		n.t.Errorf("encode access token response: %v", err)
+	}
+}
+
+func TestStartRuntimeOAuthRollbackUsesProtectedDeregistration(t *testing.T) {
+	nrf := &oauthNRF{t: t}
+	server := httptest.NewServer(h2c.NewHandler(nrf, &http2.Server{}))
 	defer server.Close()
 
-	anlfBlocker, anlfPort := takeOccupiedPort(t)
-	defer closeListener(t, anlfBlocker)
-	cfg := newLifecycleTestConfig(t, takeFreePort(t), anlfPort, takeFreePort(t))
+	backendBlocker, backendPort := takeOccupiedPort(t)
+	defer closeListener(t, backendBlocker)
+	cfg := newLifecycleTestConfig(t, takeFreePort(t), backendPort)
 	cfg.Configuration.NrfUri = server.URL
 	app, err := NewApp(context.Background(), cfg)
 	if err != nil {
@@ -537,14 +558,14 @@ func TestStartRuntimeOAuthRollbackUsesProtectedDeregistration(t *testing.T) {
 		app.stopOwnedServers()
 		t.Fatal("startRuntime() error = nil, want listener bind failure")
 	}
-	if tokenRequests.Load() != 1 || deregistrationRequests.Load() != 1 {
+	if nrf.tokenRequests.Load() != 1 || nrf.deregistrationRequests.Load() != 1 {
 		t.Fatalf(
 			"token/deregistration requests = %d/%d, want 1/1",
-			tokenRequests.Load(),
-			deregistrationRequests.Load(),
+			nrf.tokenRequests.Load(),
+			nrf.deregistrationRequests.Load(),
 		)
 	}
-	if !protectedDeregistration.Load() {
+	if !nrf.protectedDeregistration.Load() {
 		t.Fatal("listener-failure rollback deregistration did not use the NRF access token")
 	}
 	if app.nwdafCtx.RegistrationState().Registered {
@@ -607,10 +628,10 @@ func TestTerminateBoundsDeregistrationFailureAndStillStopsListeners(t *testing.T
 		t.Fatalf("deregister calls = %d, want 1", fake.deregisters)
 	}
 	assertPortClosedEventually(t, cfg.GetSbiBindingAddr())
-	assertPortClosedEventually(t, cfg.GetAnlfServerBindingAddr())
+	assertPortClosedEventually(t, cfg.GetBackendBindingAddr())
 }
 
-func newLifecycleTestConfig(t *testing.T, sbiPort, anlfPort, mtlfPort int) *factory.Config {
+func newLifecycleTestConfig(t *testing.T, sbiPort, backendPort int) *factory.Config {
 	t.Helper()
 
 	return &factory.Config{
@@ -622,19 +643,11 @@ func newLifecycleTestConfig(t *testing.T, sbiPort, anlfPort, mtlfPort int) *fact
 				RegisterIPv4: "127.0.0.1",
 				Port:         sbiPort,
 			},
-			Anlf: &factory.AnlfConfig{
-				Server: &factory.AuxiliaryServerConfig{
-					BindingIPv4:  "127.0.0.1",
-					RegisterIPv4: "127.0.0.1",
-					Port:         anlfPort,
-				},
-			},
-			Mtlf: &factory.MtlfConfig{
-				Server: &factory.AuxiliaryServerConfig{
-					BindingIPv4:  "127.0.0.1",
-					RegisterIPv4: "127.0.0.1",
-					Port:         mtlfPort,
-				},
+			Backend: &factory.Backend{
+				BindingIPv4:    "127.0.0.1",
+				Port:           backendPort,
+				RequestTimeout: factory.NwdafBackendDefaultRequestTimeout,
+				Mtlf:           &factory.RoleEndpoint{Endpoint: "http://127.0.0.1:1"},
 			},
 			SupportedAnalytics: []string{factory.NwdafSupportedEventUEComm},
 		},
@@ -644,9 +657,9 @@ func newLifecycleTestConfig(t *testing.T, sbiPort, anlfPort, mtlfPort int) *fact
 func newFreeLifecycleTestConfig(t *testing.T) *factory.Config {
 	t.Helper()
 
-	listeners := make([]net.Listener, 0, 3)
-	ports := make([]int, 0, 3)
-	for range 3 {
+	listeners := make([]net.Listener, 0, 2)
+	ports := make([]int, 0, 2)
+	for range 2 {
 		listener, err := (&net.ListenConfig{}).Listen(
 			context.Background(),
 			"tcp",
@@ -662,7 +675,7 @@ func newFreeLifecycleTestConfig(t *testing.T) *factory.Config {
 		closeListener(t, listener)
 	}
 
-	return newLifecycleTestConfig(t, ports[0], ports[1], ports[2])
+	return newLifecycleTestConfig(t, ports[0], ports[1])
 }
 
 func portIsOpen(addr string) bool {

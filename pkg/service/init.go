@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/gin-gonic/gin"
 	"github.com/sirupsen/logrus"
 
 	"github.com/free5gc/nwdaf/internal/anlf"
@@ -42,12 +43,8 @@ type NwdafApp struct {
 	consumer          *consumer.Consumer
 	nrfManagement     consumer.NFManagementService
 	processor         *processor.Processor
-	reportDispatcher  *notifier.ReportDispatcher
 	sbiServer         *sbi.Server
-	anlfServer        *anlf.Server
-	anlfBackendClient *anlfclient.Client
-	mtlfBackendClient *mtlfclient.BackendClient
-	mtlfServer        *mtlf.Server
+	backendServer     *backend.Server
 	wg                sync.WaitGroup
 	deregisterTimeout time.Duration
 }
@@ -55,7 +52,6 @@ type NwdafApp struct {
 func NewApp(ctx context.Context, cfg *factory.Config) (*NwdafApp, error) {
 	nwdaf := &NwdafApp{
 		cfg:               cfg,
-		wg:                sync.WaitGroup{},
 		deregisterTimeout: nrfDeregistrationTimeout,
 	}
 
@@ -68,24 +64,10 @@ func NewApp(ctx context.Context, cfg *factory.Config) (*NwdafApp, error) {
 
 	nwdaf.ctx, nwdaf.cancel = context.WithCancel(ctx)
 
-	// Initialize context
-	nwdaf_context.InitWithNFInstanceID(cfg.GetNFInstanceID())
-	nwdaf.nwdafCtx = nwdaf_context.GetSelf()
-	if err := nwdaf.nwdafCtx.ConfigureNFManagement(nwdaf_context.NFManagementConfig{
-		NrfURI:       cfg.GetNrfUri(),
-		NrfCertPEM:   cfg.GetNrfCertPem(),
-		NwdafName:    cfg.GetNwdafName(),
-		SBIURI:       cfg.GetSbiUri(),
-		SBIScheme:    cfg.GetSbiScheme(),
-		RegisterIPv4: cfg.GetSbiRegisterIP(),
-		SBIPort:      cfg.GetSbiPort(),
-		ServiceNames: cfg.GetServiceNameList(),
-		NwdafInfo:    cfg.GetNwdafInfo(),
-	}); err != nil {
-		return nil, fmt.Errorf("configure NRF NFManagement context: %w", err)
+	if err := nwdaf.initContext(); err != nil {
+		return nil, err
 	}
 
-	// Initialize consumer
 	var err error
 	nwdaf.consumer, err = consumer.NewConsumer(nwdaf)
 	if err != nil {
@@ -93,79 +75,88 @@ func NewApp(ctx context.Context, cfg *factory.Config) (*NwdafApp, error) {
 	}
 	nwdaf.nrfManagement = nwdaf.consumer
 
-	if cfg.Configuration != nil &&
-		cfg.Configuration.AnlfBackend != nil &&
-		cfg.Configuration.AnlfBackend.Enabled &&
-		cfg.Configuration.AnlfBackend.Endpoint != "" {
-		client := anlfclient.NewClient(
-			cfg.Configuration.AnlfBackend.Endpoint,
-			time.Duration(cfg.Configuration.AnlfBackend.RequestTimeoutOrDefault())*time.Second,
-		)
-		nwdaf.anlfBackendClient = client
-	}
-
-	if cfg.Configuration != nil && cfg.Configuration.MtlfBackend != nil &&
-		cfg.Configuration.MtlfBackend.Enabled {
-		nwdaf.mtlfBackendClient, err = mtlfclient.NewBackendClient(
-			cfg.Configuration.MtlfBackend.Endpoint,
-			time.Duration(cfg.Configuration.MtlfBackend.RequestTimeoutOrDefault())*time.Second,
-			nil,
-		)
-		if err != nil {
-			return nil, fmt.Errorf("create MTLF backend client: %w", err)
-		}
-	}
-
-	reportDispatcher := notifier.NewReportDispatcher(nwdaf.ctx)
-	nwdaf.reportDispatcher = reportDispatcher
-	anlfProcessor := anlfprocessor.NewProcessor(reportDispatcher)
-	if nwdaf.mtlfBackendClient != nil {
-		anlfProcessor.SetTrainingDataDescriptorRelay(nwdaf.mtlfBackendClient)
-	}
-	if cfg.NrfRegistrationEnabled() {
-		anlfProcessor.SetNFDiscoveryProxy(nwdaf.consumer)
-	}
-	anlfProcessor.SetSmfEventExposureProxy(nwdaf.consumer)
-	anlfProcessor.SetUdmCollectionProxy(nwdaf.consumer)
-	anlfProcessor.SetAdrfStorageProxy(nwdaf.consumer)
-
-	// Initialize processor
 	nwdaf.processor = processor.NewProcessor(nwdaf)
-	if nwdaf.anlfBackendClient != nil {
-		nwdaf.processor.SetAnLFBackend(nwdaf.anlfBackendClient, nwdaf.anlfBackendClient)
-	}
-	if nwdaf.mtlfBackendClient != nil {
-		nwdaf.processor.SetMTLFBackend(nwdaf.mtlfBackendClient)
-	}
 	nwdaf.processor.SetMLModelPeerConsumer(nwdaf.consumer)
+	mtlfClient, err := nwdaf.connectBackends()
+	if err != nil {
+		return nil, err
+	}
 
-	// Initialize SBI server
 	nwdaf.sbiServer, err = sbi.NewServer(nwdaf, "")
 	if err != nil {
 		return nil, err
 	}
-	nwdaf.anlfServer, err = anlf.NewServer(cfg, anlfProcessor)
-	if err != nil {
-		return nil, err
-	}
-	nwdaf.anlfServer.SetMLModelGateway(nwdaf.processor)
-	var discoveryProxy interface {
-		DiscoverNFInstances(context.Context, backend.NFDiscoveryQuery) (*consumer.NFDiscoveryResult, error)
-	}
-	if cfg.NrfRegistrationEnabled() {
-		discoveryProxy = nwdaf.consumer
-	}
-	mtlfProcessor := mtlfprocessor.New(
-		nwdaf.processor,
-		discoveryProxy,
-		nwdaf.consumer,
-		nwdaf.consumer,
-	)
-	nwdaf.mtlfServer, err = mtlf.NewServer(cfg, mtlfProcessor)
+	nwdaf.backendServer, err = backend.NewServer(cfg, nwdaf.nwdafCtx.NfId, nwdaf.legacyBackendRoutes(mtlfClient))
 	if err != nil {
 		return nil, err
 	}
 	return nwdaf, nil
+}
+
+func (a *NwdafApp) initContext() error {
+	nwdaf_context.InitWithNFInstanceID(a.cfg.GetNFInstanceID())
+	a.nwdafCtx = nwdaf_context.GetSelf()
+	nwdafInfo, err := nwdaf_context.NwdafInfoFromConfig(a.cfg.Configuration.NwdafInfo, a.cfg.GetServiceNameList())
+	if err == nil {
+		err = a.nwdafCtx.ConfigureNFManagement(nwdaf_context.NFManagementConfig{
+			NrfURI:       a.cfg.GetNrfUri(),
+			NrfCertPEM:   a.cfg.GetNrfCertPem(),
+			NwdafName:    a.cfg.GetNwdafName(),
+			SBIURI:       a.cfg.GetSbiUri(),
+			SBIScheme:    a.cfg.GetSbiScheme(),
+			RegisterIPv4: a.cfg.GetSbiRegisterIP(),
+			SBIPort:      a.cfg.GetSbiPort(),
+			ServiceNames: a.cfg.GetServiceNameList(),
+			NwdafInfo:    nwdafInfo,
+		})
+	}
+	if err != nil {
+		return fmt.Errorf("configure NRF NFManagement context: %w", err)
+	}
+	return nil
+}
+
+// connectBackends creates a client for each configured role and returns the
+// MTLF client, or nil when MTLF is not configured.
+func (a *NwdafApp) connectBackends() (*mtlfclient.BackendClient, error) {
+	timeout := a.cfg.GetRequestTimeout()
+	if endpoint, configured := a.cfg.RoleEndpoint(factory.RoleAnLF); configured {
+		client := anlfclient.NewClient(endpoint, timeout)
+		a.processor.SetAnLFBackend(client, client)
+	}
+	endpoint, configured := a.cfg.RoleEndpoint(factory.RoleMTLF)
+	if !configured {
+		return nil, nil
+	}
+	client, err := mtlfclient.NewBackendClient(endpoint, timeout, nil)
+	if err != nil {
+		return nil, fmt.Errorf("create MTLF backend client: %w", err)
+	}
+	a.processor.SetMTLFBackend(client)
+	return client, nil
+}
+
+// legacyBackendRoutes serves the AnLF and MTLF backend routes on the single
+// internal API until the standard internal API replaces them.
+func (a *NwdafApp) legacyBackendRoutes(mtlfClient *mtlfclient.BackendClient) func(gin.IRoutes) {
+	anlfProcessor := anlfprocessor.NewProcessor(notifier.NewReportDispatcher(a.ctx))
+	if mtlfClient != nil {
+		anlfProcessor.SetTrainingDataDescriptorRelay(mtlfClient)
+	}
+	var discoveryProxy interface {
+		DiscoverNFInstances(context.Context, backend.NFDiscoveryQuery) (*consumer.NFDiscoveryResult, error)
+	}
+	if a.cfg.NrfRegistrationEnabled() {
+		discoveryProxy = a.consumer
+	}
+	mtlfProcessor := mtlfprocessor.New(a.processor, discoveryProxy, a.consumer, a.consumer)
+
+	anlfRoutes := anlf.NewServer(anlfProcessor, a.processor)
+	mtlfRoutes := mtlf.NewServer(a.cfg, mtlfProcessor)
+	return func(router gin.IRoutes) {
+		anlfRoutes.AddRoutes(router)
+		mtlfRoutes.AddRoutes(router)
+	}
 }
 
 func (a *NwdafApp) Config() *factory.Config {
@@ -329,23 +320,12 @@ func (a *NwdafApp) startOwnedServers() error {
 	if err := a.sbiServer.Run(&a.wg); err != nil {
 		return err
 	}
-	if err := a.anlfServer.Run(&a.wg); err != nil {
-		return err
-	}
-	if a.mtlfServer != nil {
-		if err := a.mtlfServer.Run(&a.wg); err != nil {
-			return err
-		}
-	}
-	return nil
+	return a.backendServer.Run(&a.wg)
 }
 
 func (a *NwdafApp) stopOwnedServers() {
-	if a.mtlfServer != nil {
-		a.mtlfServer.Shutdown()
-	}
-	if a.anlfServer != nil {
-		a.anlfServer.Shutdown()
+	if a.backendServer != nil {
+		a.backendServer.Shutdown()
 	}
 	if a.sbiServer != nil {
 		a.sbiServer.Shutdown()

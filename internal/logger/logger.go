@@ -21,6 +21,7 @@ var (
 	CollectorLog *logrus.Entry
 	AnlfLog      *logrus.Entry
 	MtlfLog      *logrus.Entry
+	BackendLog   *logrus.Entry
 )
 
 func init() {
@@ -44,4 +45,5 @@ func init() {
 	CollectorLog = NfLog.WithField(logger_util.FieldCategory, "Collector")
 	AnlfLog = NfLog.WithField(logger_util.FieldCategory, "AnLF")
 	MtlfLog = NfLog.WithField(logger_util.FieldCategory, "MTLF")
+	BackendLog = NfLog.WithField(logger_util.FieldCategory, "Backend")
 }

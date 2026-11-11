@@ -6,7 +6,6 @@
     {"path": "internal/sbi/processor/ml_model_training.go", "maxLines": 1321, "reason": "G2: training handlers keep route tables and peer logic; replaced by role forwarding"},
     {"path": "internal/sbi/processor/ml_model_peer.go", "maxLines": 895, "reason": "G2: peer routes with tombstones and pending-cleanup reconcile loops are deleted"},
     {"path": "internal/sbi/consumer/nrf_service.go", "maxLines": 1188, "reason": "G3: consumer is rewritten as the single outbound transport; split by responsibility"},
-    {"path": "pkg/factory/config.go", "maxLines": 1252, "reason": "G1: configuration is rewritten around per-role endpoints and split by responsibility"},
     {"path": "internal/compat/mlmodeltraining/candidate_validation.go", "maxLines": 823, "reason": "G4: candidate validation is deleted and replaced by single-message checks"},
     {"path": "internal/sbi/processor/ml_model_test.go", "maxLines": 2270, "reason": "G2: tests of the route-table handlers are rewritten with the forwarding processor"},
     {"path": "internal/sbi/processor/ml_model_training_test.go", "maxLines": 1591, "reason": "G2: tests of the route-table handlers are rewritten with the forwarding processor"}

@@ -71,10 +71,10 @@ func (p *Processor) handleCreateMLModelProvision(
 		return nil, malformedMLModelProblem(err)
 	}
 	if p.mtlfMLModelBackend == nil {
-		return nil, mlModelUnavailableProblem()
+		return nil, backend.RoleNotConfiguredProblem(factory.RoleMTLF)
 	}
 	backendBody, err := wire.ReplaceStringField(
-		body, "notifUri", p.mtlfCallbackURI(mlModelProvisionCallbackPath),
+		body, "notifUri", p.internalCallbackURI(mlModelProvisionCallbackPath),
 	)
 	if err != nil {
 		return nil, malformedMLModelProblem(err)
@@ -307,7 +307,7 @@ func (p *Processor) HandleMLModelProvisionNotification(
 	if route.Destination == nwdaf_context.MLModelRoutePartyAnLFBackend {
 		if p.anlfMLModelBackend == nil {
 			p.mlModelMu.Unlock()
-			return nil, mlModelUnavailableProblem()
+			return nil, backend.RoleNotConfiguredProblem(factory.RoleAnLF)
 		}
 	}
 	p.mlModelMu.Unlock()
@@ -393,10 +393,10 @@ func (p *Processor) HandleReplaceMLModelProvision(
 			restoreActiveMLModelRoute(&route.PeerRoute)
 			nwdafContext.UpdateMLModelProvisionSubscriptionRoute(route)
 			p.mlModelMu.Unlock()
-			return nil, mlModelUnavailableProblem()
+			return nil, backend.RoleNotConfiguredProblem(factory.RoleMTLF)
 		}
 	}
-	callbackURI := p.mtlfCallbackURI(mlModelProvisionCallbackPath)
+	callbackURI := p.internalCallbackURI(mlModelProvisionCallbackPath)
 	if isPeer {
 		callbackURI = p.publicMLModelCallbackURI("ml-model-provision", subscriptionID)
 	}
@@ -549,7 +549,7 @@ func (p *Processor) HandleDeleteMLModelProvision(
 			restoreActiveMLModelRoute(&route.PeerRoute)
 			nwdafContext.UpdateMLModelProvisionSubscriptionRoute(route)
 			p.mlModelMu.Unlock()
-			return nil, mlModelUnavailableProblem()
+			return nil, backend.RoleNotConfiguredProblem(factory.RoleMTLF)
 		}
 	}
 	p.mlModelMu.Unlock()
@@ -657,7 +657,7 @@ func (p *Processor) handleCreateMLModelMonitorRegistration(
 		return nil, malformedMLModelProblem(err)
 	}
 	if p.mtlfMLModelBackend == nil {
-		return nil, mlModelUnavailableProblem()
+		return nil, backend.RoleNotConfiguredProblem(factory.RoleMTLF)
 	}
 	localRouteID := uuid.New().String()
 	peerRoute := nwdaf_context.MLModelPeerRoute{
@@ -807,7 +807,7 @@ func (p *Processor) HandleDeleteMLModelMonitorRegistration(
 			restoreActiveMLModelRoute(&route.PeerRoute)
 			nwdafContext.UpdateMLModelMonitorRegistrationRoute(route)
 			p.mlModelMu.Unlock()
-			return nil, mlModelUnavailableProblem()
+			return nil, backend.RoleNotConfiguredProblem(factory.RoleMTLF)
 		}
 	}
 	p.mlModelMu.Unlock()
@@ -935,10 +935,10 @@ func (p *Processor) handleCreateMLModelMonitorSubscription(
 		return nil, malformedMLModelProblem(err)
 	}
 	if p.anlfMLModelBackend == nil {
-		return nil, mlModelUnavailableProblem()
+		return nil, backend.RoleNotConfiguredProblem(factory.RoleAnLF)
 	}
 	backendBody, err := wire.ReplaceStringField(
-		body, "notificationUri", p.anlfCallbackURI(mlModelMonitorCallbackPath),
+		body, "notificationUri", p.internalCallbackURI(mlModelMonitorCallbackPath),
 	)
 	if err != nil {
 		return nil, malformedMLModelProblem(err)
@@ -1120,7 +1120,7 @@ func (p *Processor) HandleMLModelMonitorNotification(
 	if route.Destination == nwdaf_context.MLModelRoutePartyMTLFBackend {
 		if p.mtlfMLModelBackend == nil {
 			p.mlModelMu.Unlock()
-			return nil, mlModelUnavailableProblem()
+			return nil, backend.RoleNotConfiguredProblem(factory.RoleMTLF)
 		}
 	}
 	p.mlModelMu.Unlock()
@@ -1205,10 +1205,10 @@ func (p *Processor) HandleReplaceMLModelMonitorSubscription(
 			restoreActiveMLModelRoute(&route.PeerRoute)
 			nwdafContext.UpdateMLModelMonitorSubscriptionRoute(route)
 			p.mlModelMu.Unlock()
-			return nil, mlModelUnavailableProblem()
+			return nil, backend.RoleNotConfiguredProblem(factory.RoleAnLF)
 		}
 	}
-	callbackURI := p.anlfCallbackURI(mlModelMonitorCallbackPath)
+	callbackURI := p.internalCallbackURI(mlModelMonitorCallbackPath)
 	if isPeer {
 		callbackURI = p.publicMLModelCallbackURI("ml-model-monitor", subscriptionID)
 	}
@@ -1361,7 +1361,7 @@ func (p *Processor) HandleDeleteMLModelMonitorSubscription(
 			restoreActiveMLModelRoute(&route.PeerRoute)
 			nwdafContext.UpdateMLModelMonitorSubscriptionRoute(route)
 			p.mlModelMu.Unlock()
-			return nil, mlModelUnavailableProblem()
+			return nil, backend.RoleNotConfiguredProblem(factory.RoleAnLF)
 		}
 	}
 	p.mlModelMu.Unlock()
@@ -1426,18 +1426,9 @@ func (p *Processor) HandleDeleteMLModelMonitorSubscription(
 	return nil, mlModelBadGatewayProblem("ML Model Monitor destination returned an invalid delete response")
 }
 
-func (p *Processor) anlfCallbackURI(path string) string {
-	if config := p.config(); config != nil {
-		return config.GetAnlfServerURI() + path
-	}
-	return ""
-}
-
-func (p *Processor) mtlfCallbackURI(path string) string {
-	if config := p.config(); config != nil {
-		return config.GetMtlfServerURI() + path
-	}
-	return ""
+// internalCallbackURI addresses a backend callback route on Go's internal API.
+func (p *Processor) internalCallbackURI(path string) string {
+	return p.config().GetBackendURI() + path
 }
 
 func (p *Processor) publicResourceLocation(prefix, collection, resourceID string) string {

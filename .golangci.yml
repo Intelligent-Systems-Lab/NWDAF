@@ -65,7 +65,7 @@ linters:
         # import is denied when it is not in the package's "may import"
         # column; the more specific allow entry overrides a broader deny.
         # Packages missing from the table (internal/anlf, internal/mtlf,
-        # internal/sbi/notifier, pkg/mockapp, pkg/service) have no rule.
+        # internal/sbi/notifier, pkg/service) have no rule.
         cmd:
           list-mode: lax
           files:
@@ -89,7 +89,6 @@ linters:
             - "**/pkg/app/*.go"
           deny:
             - pkg: github.com/free5gc/nwdaf/pkg/service
-            - pkg: github.com/free5gc/nwdaf/pkg/mockapp
             - pkg: github.com/free5gc/nwdaf/internal/logger
             - pkg: github.com/free5gc/nwdaf/internal/util
             - pkg: github.com/free5gc/nwdaf/internal/compat
@@ -108,7 +107,6 @@ linters:
           deny:
             - pkg: github.com/free5gc/nwdaf/pkg/service
             - pkg: github.com/free5gc/nwdaf/pkg/app
-            - pkg: github.com/free5gc/nwdaf/pkg/mockapp
             - pkg: github.com/free5gc/nwdaf/internal/util
             - pkg: github.com/free5gc/nwdaf/internal/compat
             - pkg: github.com/free5gc/nwdaf/internal/context
@@ -128,7 +126,6 @@ linters:
             - pkg: github.com/free5gc/nwdaf/pkg/service
             - pkg: github.com/free5gc/nwdaf/pkg/app
             - pkg: github.com/free5gc/nwdaf/pkg/factory
-            - pkg: github.com/free5gc/nwdaf/pkg/mockapp
             - pkg: github.com/free5gc/nwdaf/internal/util
             - pkg: github.com/free5gc/nwdaf/internal/compat
             - pkg: github.com/free5gc/nwdaf/internal/context
@@ -148,7 +145,6 @@ linters:
             - pkg: github.com/free5gc/nwdaf/pkg/service
             - pkg: github.com/free5gc/nwdaf/pkg/app
             - pkg: github.com/free5gc/nwdaf/pkg/factory
-            - pkg: github.com/free5gc/nwdaf/pkg/mockapp
             - pkg: github.com/free5gc/nwdaf/internal/logger
             - pkg: github.com/free5gc/nwdaf/internal/compat
             - pkg: github.com/free5gc/nwdaf/internal/context
@@ -168,7 +164,6 @@ linters:
             - pkg: github.com/free5gc/nwdaf/pkg/service
             - pkg: github.com/free5gc/nwdaf/pkg/app
             - pkg: github.com/free5gc/nwdaf/pkg/factory
-            - pkg: github.com/free5gc/nwdaf/pkg/mockapp
             - pkg: github.com/free5gc/nwdaf/internal/logger
             - pkg: github.com/free5gc/nwdaf/internal/util
             - pkg: github.com/free5gc/nwdaf/internal/context
@@ -187,7 +182,6 @@ linters:
           deny:
             - pkg: github.com/free5gc/nwdaf/pkg/service
             - pkg: github.com/free5gc/nwdaf/pkg/app
-            - pkg: github.com/free5gc/nwdaf/pkg/mockapp
             - pkg: github.com/free5gc/nwdaf/internal/util
             - pkg: github.com/free5gc/nwdaf/internal/sbi
             - pkg: github.com/free5gc/nwdaf/internal/sbi/processor
@@ -203,7 +197,6 @@ linters:
             - "**/internal/sbi/*.go"
           deny:
             - pkg: github.com/free5gc/nwdaf/pkg/service
-            - pkg: github.com/free5gc/nwdaf/pkg/mockapp
             - pkg: github.com/free5gc/nwdaf/internal/sbi/consumer
             - pkg: github.com/free5gc/nwdaf/internal/sbi/notifier
             - pkg: github.com/free5gc/nwdaf/internal/backend
@@ -216,7 +209,6 @@ linters:
             - "**/internal/sbi/processor/*.go"
           deny:
             - pkg: github.com/free5gc/nwdaf/pkg/service
-            - pkg: github.com/free5gc/nwdaf/pkg/mockapp
             - pkg: github.com/free5gc/nwdaf/internal/util
             - pkg: github.com/free5gc/nwdaf/internal/sbi
             - pkg: github.com/free5gc/nwdaf/internal/sbi/notifier
@@ -231,7 +223,6 @@ linters:
             - "**/internal/sbi/consumer/*.go"
           deny:
             - pkg: github.com/free5gc/nwdaf/pkg/service
-            - pkg: github.com/free5gc/nwdaf/pkg/mockapp
             - pkg: github.com/free5gc/nwdaf/internal/util
             - pkg: github.com/free5gc/nwdaf/internal/sbi
             - pkg: github.com/free5gc/nwdaf/internal/sbi/processor
@@ -246,7 +237,6 @@ linters:
             - "**/internal/backend/*.go"
           deny:
             - pkg: github.com/free5gc/nwdaf/pkg/service
-            - pkg: github.com/free5gc/nwdaf/pkg/mockapp
             - pkg: github.com/free5gc/nwdaf/internal/sbi
             - pkg: github.com/free5gc/nwdaf/internal/sbi/processor
             - pkg: github.com/free5gc/nwdaf/internal/sbi/notifier
@@ -378,18 +368,10 @@ linters:
       - path: ^internal/context/ml_model_routes\.go$
         linters: [depguard]
         text: internal/backend
-      # G1: the configuration type uses compat/nrf types (O-11).
-      - path: ^pkg/factory/config\.go$
-        linters: [depguard]
-        text: internal/compat/nrf
       # G2: handlers take backend.StandardResponse; the processor returns raw responses.
       - path: ^internal/sbi/[^/]+\.go$
         linters: [depguard]
         text: internal/backend
-      # G1: tests use pkg/mockapp; the generated mock moves into pkg/app.
-      - path: ^internal/sbi/[^/]+_test\.go$
-        linters: [depguard]
-        text: pkg/mockapp
       # G3: consumer uses backend.StandardResponse and header constants; backend moves above consumer.
       - path: ^internal/sbi/consumer/[^/]+\.go$
         linters: [depguard]
@@ -537,34 +519,6 @@ linters:
       - path: ^internal/sbi/processor/ml_model_training_test\.go$
         linters: [gocyclo]
         text: 'of func `(\(\*?\w+\)\.)?(TestBackendTerminationNotificationPeerFailureReturnsAndTombstonesRoute|TestMLModelTrainingCandidatePutAcceptsAuthoritative200Representation|TestMLModelTrainingStaleCandidatePatchCannotOverwriteNewerRoute|TestMLModelTrainingUnnegotiatedCandidatePatchIsRejected|TestRemoteCandidateTrainingCreateAndNotifyUseBoundParticipant|TestRemoteTrainingScopesSamePeerResourceIDByNF)`'
-      # G1: over 80 lines or 50 statements; configuration is rewritten around per-role endpoints.
-      - path: ^pkg/factory/config\.go$
-        linters: [funlen]
-        text: 'Function ''(normalizeAndValidate|validateProfileDependencies)'' '
-      # G1: complexity over 15; configuration is rewritten around per-role endpoints.
-      - path: ^pkg/factory/config\.go$
-        linters: [gocyclo]
-        text: 'of func `(\(\*?\w+\)\.)?(applyDefaults|isValidHostValue|normalizeAndValidate|normalizeHTTPOrigin|normalizeNrfURI|validate|validateProfileDependencies)`'
-      # G1: over 80 lines or 50 statements; configuration is rewritten around per-role endpoints.
-      - path: ^pkg/factory/config_test\.go$
-        linters: [funlen]
-        text: 'Function ''(TestAnlfBackendConfigValidation|TestMtlfBackendConfigValidation|TestReadConfigValidationMatrix)'' '
-      # G1: complexity over 15; configuration is rewritten around per-role endpoints.
-      - path: ^pkg/factory/config_test\.go$
-        linters: [gocyclo]
-        text: 'of func `(\(\*?\w+\)\.)?(TestReadConfigValidationMatrix)`'
-      # G1: over 80 lines or 50 statements; service wiring is reduced to one internal server.
-      - path: ^pkg/service/init\.go$
-        linters: [funlen]
-        text: 'Function ''(NewApp)'' '
-      # G1: complexity over 15; service wiring is reduced to one internal server.
-      - path: ^pkg/service/init\.go$
-        linters: [gocyclo]
-        text: 'of func `(\(\*?\w+\)\.)?(NewApp)`'
-      # G1: complexity over 15; service wiring is reduced to one internal server.
-      - path: ^pkg/service/init_test\.go$
-        linters: [gocyclo]
-        text: 'of func `(\(\*?\w+\)\.)?(TestStartRuntimeKeepsListenersClosedUntilRegistrationRecovers|TestStartRuntimeOAuthRollbackUsesProtectedDeregistration)`'
 issues:
   max-issues-per-linter: 0
   max-same-issues: 0

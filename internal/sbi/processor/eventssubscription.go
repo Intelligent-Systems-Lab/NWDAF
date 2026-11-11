@@ -4,6 +4,8 @@ import (
 	"context"
 	"net/http"
 
+	"github.com/free5gc/nwdaf/internal/backend"
+	"github.com/free5gc/nwdaf/pkg/factory"
 	"github.com/free5gc/openapi/models"
 )
 
@@ -12,7 +14,7 @@ func (p *Processor) HandleCreateSubscription(
 	req *models.NnwdafEventsSubscription,
 ) (*models.NnwdafEventsSubscription, string, *models.ProblemDetails) {
 	if p.eventsBackend == nil {
-		return nil, "", analyticsRuntimeUnavailableProblem()
+		return nil, "", backend.RoleNotConfiguredProblem(factory.RoleAnLF)
 	}
 	return p.createBackendSubscription(requestCtx, req)
 }
@@ -23,14 +25,14 @@ func (p *Processor) HandleUpdateSubscription(
 	req *models.NnwdafEventsSubscription,
 ) (*models.NnwdafEventsSubscription, *models.ProblemDetails) {
 	if p.eventsBackend == nil {
-		return nil, analyticsRuntimeUnavailableProblem()
+		return nil, backend.RoleNotConfiguredProblem(factory.RoleAnLF)
 	}
 	return p.replaceBackendSubscription(requestCtx, subscriptionID, req)
 }
 
 func (p *Processor) HandleDeleteSubscription(subscriptionID string) *models.ProblemDetails {
 	if p.eventsBackend == nil {
-		return analyticsRuntimeUnavailableProblem()
+		return backend.RoleNotConfiguredProblem(factory.RoleAnLF)
 	}
 	return p.deleteBackendSubscription(subscriptionID)
 }

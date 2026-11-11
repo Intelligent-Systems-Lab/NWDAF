@@ -27,7 +27,7 @@ func (*subscriptionTestApp) Context() *nwdaf_context.NWDAFContext {
 func (a *subscriptionTestApp) CancelContext() context.Context { return a.ctx }
 
 func setupTestContext() *nwdaf_context.NWDAFContext {
-	nwdaf_context.Init()
+	nwdaf_context.InitWithNFInstanceID("")
 	return nwdaf_context.GetSelf()
 }
 
@@ -70,11 +70,7 @@ func TestBackendEventsSubscriptionRoutingPreservesExternalURI(t *testing.T) {
 	app := &subscriptionTestApp{
 		ctx: context.Background(),
 		cfg: &factory.Config{Configuration: &factory.Configuration{
-			Anlf: &factory.AnlfConfig{Server: &factory.AuxiliaryServerConfig{
-				BindingIPv4:  "127.0.0.1",
-				RegisterIPv4: "10.1.2.3",
-				Port:         8090,
-			}},
+			Backend: &factory.Backend{BindingIPv4: "10.1.2.3", Port: 8090},
 		}},
 	}
 	processor := &Processor{
@@ -157,6 +153,7 @@ func TestBackendEventsSubscriptionRejectsUnknownRouteWithoutCallingBackend(t *te
 	}
 }
 
+// An operation whose role has no backend answers 501 (D22-1).
 func TestEventsSubscriptionRejectsWhenAnlfBackendIsNotConfigured(t *testing.T) {
 	processor := &Processor{}
 
@@ -166,7 +163,7 @@ func TestEventsSubscriptionRejectsWhenAnlfBackendIsNotConfigured(t *testing.T) {
 	)
 
 	if created != nil || subscriptionID != "" || problem == nil ||
-		problem.Status != http.StatusServiceUnavailable {
+		problem.Status != http.StatusNotImplemented {
 		t.Fatalf("created=%+v id=%q problem=%+v", created, subscriptionID, problem)
 	}
 	if problem.Cause != "" {

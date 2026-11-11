@@ -150,7 +150,7 @@ func (p *Processor) internalizeEventsSubscription(
 		return nil, analyticsRuntimeUnavailableProblem()
 	}
 	internalized := *req
-	internalized.NotificationURI = cfg.GetAnlfServerURI() + eventsSubscriptionNotificationPath
+	internalized.NotificationURI = cfg.GetBackendURI() + eventsSubscriptionNotificationPath
 	return &internalized, nil
 }
 

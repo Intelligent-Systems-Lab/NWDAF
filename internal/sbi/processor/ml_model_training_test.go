@@ -527,7 +527,7 @@ func TestMLModelTrainingCandidateCreateForwardsButDoesNotPersistOperation(t *tes
 		1,
 	)
 	acceptedBody, err := replaceTrainingNotificationURI(
-		candidateTrainingBody(ctx.NfId), processor.mtlfCallbackURI(mlModelTrainingCallbackPath),
+		candidateTrainingBody(ctx.NfId), processor.internalCallbackURI(mlModelTrainingCallbackPath),
 	)
 	if err != nil {
 		t.Fatal(err)

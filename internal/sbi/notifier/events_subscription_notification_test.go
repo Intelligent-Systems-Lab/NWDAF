@@ -24,7 +24,7 @@ func TestDispatchEventsSubscriptionNotificationsForwardsOriginalStandardBody(t *
 	}))
 	defer consumer.Close()
 
-	nwdaf_context.Init()
+	nwdaf_context.InitWithNFInstanceID("")
 	nwdaf_context.GetSelf().AddAnalyticsSubscriptionRoute(nwdaf_context.AnalyticsSubscriptionRoute{
 		SubscriptionID:          "sub-a",
 		ExternalNotificationURI: consumer.URL,
@@ -68,7 +68,7 @@ func TestDispatchEventsSubscriptionNotificationsPreservesRedirectLocation(t *tes
 	}))
 	defer consumer.Close()
 
-	nwdaf_context.Init()
+	nwdaf_context.InitWithNFInstanceID("")
 	nwdaf_context.GetSelf().AddAnalyticsSubscriptionRoute(nwdaf_context.AnalyticsSubscriptionRoute{
 		SubscriptionID:          "sub-a",
 		ExternalNotificationURI: consumer.URL,
@@ -97,7 +97,7 @@ func TestDispatchEventsSubscriptionNotificationsPreservesRedirectLocation(t *tes
 }
 
 func TestDispatchEventsSubscriptionNotificationsRejectsCorrelationMismatch(t *testing.T) {
-	nwdaf_context.Init()
+	nwdaf_context.InitWithNFInstanceID("")
 	nwdaf_context.GetSelf().AddAnalyticsSubscriptionRoute(nwdaf_context.AnalyticsSubscriptionRoute{
 		SubscriptionID:          "sub-a",
 		ExternalNotificationURI: "http://consumer.example/notify",

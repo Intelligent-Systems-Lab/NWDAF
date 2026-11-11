@@ -2,26 +2,12 @@ package anlf
 
 import (
 	"context"
-	"log"
-	"net"
-	"net/http"
-	"runtime/debug"
-	"strings"
-	"sync"
-	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/sirupsen/logrus"
 
 	"github.com/free5gc/nwdaf/internal/backend"
-	"github.com/free5gc/nwdaf/internal/logger"
-	"github.com/free5gc/nwdaf/pkg/factory"
 	"github.com/free5gc/openapi/models"
-	"github.com/free5gc/util/httpwrapper"
-	logger_util "github.com/free5gc/util/logger"
 )
-
-var anlfLog = logger.AnlfLog
 
 type Route struct {
 	Name    string
@@ -30,20 +16,9 @@ type Route struct {
 	APIFunc gin.HandlerFunc
 }
 
-func applyRoutes(group *gin.RouterGroup, routes []Route) {
+func applyRoutes(router gin.IRoutes, routes []Route) {
 	for _, route := range routes {
-		switch route.Method {
-		case http.MethodGet:
-			group.GET(route.Pattern, route.APIFunc)
-		case http.MethodPost:
-			group.POST(route.Pattern, route.APIFunc)
-		case http.MethodPut:
-			group.PUT(route.Pattern, route.APIFunc)
-		case http.MethodPatch:
-			group.PATCH(route.Pattern, route.APIFunc)
-		case http.MethodDelete:
-			group.DELETE(route.Pattern, route.APIFunc)
-		}
+		router.Handle(route.Method, route.Pattern, route.APIFunc)
 	}
 }
 
@@ -78,96 +53,21 @@ type mlModelGateway interface {
 	) (*backend.StandardResponse, *models.ProblemDetails)
 }
 
+// Server holds the AnLF backend routes served on the single internal API
+// listener of internal/backend. The collection routes shared with MTLF
+// backends are registered by internal/mtlf.
 type Server struct {
-	httpServer            *http.Server
-	listener              net.Listener
-	router                *gin.Engine
-	processor             any
-	mlModel               mlModelGateway
-	publicCallbackBaseURI string
-	internalAPIBaseURI    string
+	processor any
+	mlModel   mlModelGateway
 }
 
-func NewServer(cfg *factory.Config, processor any) (*Server, error) {
-	gin.SetMode(gin.ReleaseMode)
+func NewServer(processor any, mlModel mlModelGateway) *Server {
+	return &Server{processor: processor, mlModel: mlModel}
+}
 
-	s := &Server{
-		router:                logger_util.NewGinWithLogrus(logger.GinLog),
-		processor:             processor,
-		publicCallbackBaseURI: strings.TrimRight(cfg.GetSbiUri(), "/"),
-		internalAPIBaseURI:    strings.TrimRight(cfg.GetAnlfServerURI(), "/"),
-	}
-	s.router.Use(gin.Recovery())
+func (s *Server) AddRoutes(router gin.IRoutes) {
 	routes := s.eventsSubscriptionNotificationRoutes()
-	routes = append(routes, s.nwdafContextRoutes()...)
-	routes = append(routes, s.nfDiscoveryRoutes()...)
-	routes = append(routes, s.smfEventExposureRoutes()...)
-	routes = append(routes, s.udmCollectionRoutes()...)
-	routes = append(routes, s.adrfStorageRoutes()...)
-	routes = append(routes, s.adrfMLModelRoutes()...)
 	routes = append(routes, s.trainingDataDescriptorRoutes()...)
 	routes = append(routes, s.anlfMLModelRoutes()...)
-	applyRoutes(s.router.Group(""), routes)
-
-	httpServer, err := httpwrapper.NewHttp2Server(
-		cfg.GetAnlfServerBindingAddr(),
-		"",
-		s.router,
-	)
-	if err != nil {
-		return nil, err
-	}
-	httpServer.ErrorLog = log.New(anlfLog.WriterLevel(logrus.ErrorLevel), "HTTP2: ", 0)
-	s.httpServer = httpServer
-
-	return s, nil
-}
-
-func (s *Server) SetMLModelGateway(gateway mlModelGateway) {
-	s.mlModel = gateway
-}
-
-func (s *Server) Run(wg *sync.WaitGroup) error {
-	listener, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", s.httpServer.Addr)
-	if err != nil {
-		return err
-	}
-	s.listener = listener
-
-	wg.Add(1)
-	go s.startServer(wg)
-
-	return nil
-}
-
-func (s *Server) Shutdown() {
-	const defaultShutdownTimeout = 2 * time.Second
-
-	if s.httpServer == nil {
-		return
-	}
-
-	anlfLog.Infof("Stop AnLF server (listen on %s)", s.httpServer.Addr)
-	toCtx, cancel := context.WithTimeout(context.Background(), defaultShutdownTimeout)
-	defer cancel()
-	if err := s.httpServer.Shutdown(toCtx); err != nil {
-		anlfLog.Errorf("Could not close AnLF server: %#v", err)
-	}
-}
-
-func (s *Server) startServer(wg *sync.WaitGroup) {
-	defer func() {
-		if p := recover(); p != nil {
-			anlfLog.Fatalf("panic: %v\n%s", p, string(debug.Stack()))
-		}
-		wg.Done()
-	}()
-
-	anlfLog.Infof("Start AnLF server (listen on %s)", s.httpServer.Addr)
-
-	err := s.httpServer.Serve(s.listener)
-	if err != nil && err != http.ErrServerClosed {
-		anlfLog.Errorf("AnLF server error: %v", err)
-	}
-	anlfLog.Infof("AnLF server (listen on %s) stopped", s.httpServer.Addr)
+	applyRoutes(router, routes)
 }

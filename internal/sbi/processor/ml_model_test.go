@@ -511,13 +511,8 @@ func newMLModelProcessorTestSubject() (
 	app := &subscriptionTestApp{
 		ctx: context.Background(),
 		cfg: &factory.Config{Configuration: &factory.Configuration{
-			Sbi: &factory.Sbi{Scheme: "http", RegisterIPv4: "192.0.2.10", Port: 8080},
-			Anlf: &factory.AnlfConfig{Server: &factory.AuxiliaryServerConfig{
-				RegisterIPv4: "192.0.2.20", Port: 8090,
-			}},
-			Mtlf: &factory.MtlfConfig{Server: &factory.AuxiliaryServerConfig{
-				RegisterIPv4: "192.0.2.21", Port: 8091,
-			}},
+			Sbi:     &factory.Sbi{Scheme: "http", RegisterIPv4: "192.0.2.10", Port: 8080},
+			Backend: &factory.Backend{BindingIPv4: "192.0.2.21", Port: 8091},
 		}},
 	}
 	mtlfBackend := &mtlfMLModelBackendStub{}
@@ -795,7 +790,7 @@ func TestMLModelMonitorBackendSubscriptionRoutesNotificationToMTLFBackend(t *tes
 		t.Fatalf("owner registration ID=%q", route.OwnerRegistrationID)
 	}
 	if strings.Contains(string(anlfBackend.body), "mtlf.backend") ||
-		!strings.Contains(string(anlfBackend.body), "192.0.2.20:8090"+mlModelMonitorCallbackPath) {
+		!strings.Contains(string(anlfBackend.body), "192.0.2.21:8091"+mlModelMonitorCallbackPath) {
 		t.Fatalf("AnLF backend representation=%s", anlfBackend.body)
 	}
 
@@ -832,10 +827,12 @@ func TestMLModelBackendFailureMapping(t *testing.T) {
 		"notifUri":"http://consumer.example/provision"
 	}`)
 	tests := []struct {
-		name       string
-		err        error
-		wantStatus int32
+		name         string
+		unconfigured bool
+		err          error
+		wantStatus   int32
 	}{
+		{name: "MTLF role not configured", unconfigured: true, wantStatus: http.StatusNotImplemented},
 		{
 			name: "standard problem", wantStatus: http.StatusBadRequest,
 			err: &backend.StandardError{StatusCode: http.StatusBadRequest, ProblemDetails: models.ProblemDetails{
@@ -854,6 +851,9 @@ func TestMLModelBackendFailureMapping(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			processor, _, mtlfBackend, _ := newMLModelProcessorTestSubject()
+			if test.unconfigured {
+				processor.SetMTLFBackend(nil)
+			}
 			mtlfBackend.err = test.err
 			response, problem := processor.HandleCreateMLModelProvision(context.Background(), validBody)
 			if response != nil || problem == nil || problem.Status != test.wantStatus {
@@ -1498,9 +1498,9 @@ func TestRemoteMonitorSubscriptionKeepsOwnerAndIsolatesReportRoute(t *testing.T)
 }
 
 func TestOppositeCrossNodeMLModelDeletesDoNotHoldRouteLockAcrossPeerCall(t *testing.T) {
-	nwdaf_context.Init()
+	nwdaf_context.InitWithNFInstanceID("")
 	ctxA := nwdaf_context.GetSelf()
-	nwdaf_context.Init()
+	nwdaf_context.InitWithNFInstanceID("")
 	ctxC := nwdaf_context.GetSelf()
 
 	newProcessor := func(ctx *nwdaf_context.NWDAFContext) *Processor {

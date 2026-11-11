@@ -12,19 +12,23 @@ import (
 
 	"github.com/free5gc/nwdaf/internal/sbi/processor"
 	"github.com/free5gc/nwdaf/internal/util"
+	"github.com/free5gc/nwdaf/pkg/app"
 	"github.com/free5gc/nwdaf/pkg/factory"
-	"github.com/free5gc/nwdaf/pkg/mockapp"
 	"github.com/free5gc/openapi/models"
 )
 
 const malformedRequestSyntaxTitle = "Malformed request syntax"
 
 type handlerTestApp struct {
-	*mockapp.MockApp
+	*app.MockApp
 }
 
 func (a handlerTestApp) Processor() *processor.Processor {
 	return nil
+}
+
+func (a handlerTestApp) CancelContext() context.Context {
+	return context.Background()
 }
 
 func newHandlerTestServer(t *testing.T, proc processorAPI) *Server {
@@ -33,7 +37,7 @@ func newHandlerTestServer(t *testing.T, proc processorAPI) *Server {
 	ctrl := gomock.NewController(t)
 	t.Cleanup(ctrl.Finish)
 
-	mockApp := mockapp.NewMockApp(ctrl)
+	mockApp := app.NewMockApp(ctrl)
 	mockApp.EXPECT().Config().Return(&factory.Config{
 		Configuration: &factory.Configuration{
 			Sbi: &factory.Sbi{
@@ -43,7 +47,6 @@ func newHandlerTestServer(t *testing.T, proc processorAPI) *Server {
 			},
 		},
 	}).AnyTimes()
-	mockApp.EXPECT().CancelContext().Return(context.Background()).AnyTimes()
 
 	return &Server{
 		nwdafApp:  handlerTestApp{MockApp: mockApp},

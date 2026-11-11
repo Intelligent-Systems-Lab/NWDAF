@@ -321,9 +321,9 @@ func (p *Processor) privateMLModelResourceLocation(
 ) string {
 	switch party {
 	case nwdaf_context.MLModelRoutePartyAnLFBackend:
-		return p.anlfCallbackURI("/internal/v1/" + resourcePath + "/" + localRouteID)
+		return p.internalCallbackURI("/internal/v1/" + resourcePath + "/" + localRouteID)
 	case nwdaf_context.MLModelRoutePartyMTLFBackend:
-		return p.mtlfCallbackURI("/internal/v1/" + resourcePath + "/" + localRouteID)
+		return p.internalCallbackURI("/internal/v1/" + resourcePath + "/" + localRouteID)
 	default:
 		return ""
 	}

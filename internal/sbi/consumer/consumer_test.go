@@ -19,7 +19,7 @@ type testConsumerApp struct {
 }
 
 func newTestConsumerApp(cfg *factory.Config) *testConsumerApp {
-	nwdaf_context.Init()
+	nwdaf_context.InitWithNFInstanceID("")
 	return &testConsumerApp{
 		cfg: cfg,
 		ctx: nwdaf_context.GetSelf(),
