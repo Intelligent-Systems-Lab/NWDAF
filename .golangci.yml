@@ -355,15 +355,18 @@ linters:
       - path: ^internal/(sbi/consumer|backend)/
         linters: [forbidigo]
       # depguard: package dependencies.
-      # none: internal/logger is the one package that wraps logrus.
+      # Permanent: the logrus rule comes from the free5GC template, and free5GC
+      # itself imports logrus in these three places (PCF internal/logger,
+      # internal/sbi/server.go, pkg/service/init.go).
+      # internal/logger is the package that wraps logrus.
       - path: ^internal/logger/logger\.go$
         linters: [depguard]
         text: logrus
-      # none: sets the HTTP/2 error log level with a logrus constant.
+      # Permanent, as free5GC: sets the HTTP/2 error log level with a logrus constant.
       - path: ^internal/sbi/server\.go$
         linters: [depguard]
         text: logrus
-      # none: parses the configured log level with logrus.
+      # Permanent, as free5GC: parses the configured log level with logrus.
       - path: ^pkg/service/init\.go$
         linters: [depguard]
         text: logrus
