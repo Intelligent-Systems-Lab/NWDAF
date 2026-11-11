@@ -4,8 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 
-	wire "github.com/free5gc/nwdaf/internal/compat/mlmodel"
-	trainingwire "github.com/free5gc/nwdaf/internal/compat/mlmodeltraining"
+	"github.com/free5gc/nwdaf/internal/compat/message"
 	"github.com/free5gc/nwdaf/pkg/factory"
 	"github.com/free5gc/openapi/models"
 )
@@ -21,10 +20,10 @@ const (
 // notificationChecks maps each API whose notifications a backend sends
 // through Go to the check of the notification body.
 var notificationChecks = map[string]func([]byte) error{
-	apiEventsSubscription: checkEventsNotifications,
-	apiMLModelProvision:   Body(wire.ParseMLModelProvisionNotifications),
-	apiMLModelMonitor:     Body(wire.ParseMLModelMonitorNotification),
-	apiMLModelTraining:    Body(trainingwire.ParseNwdafMLModelTrainNotif),
+	apiEventsSubscription: message.EventsNotifications.Check,
+	apiMLModelProvision:   message.ProvisionNotifications.Check,
+	apiMLModelMonitor:     message.MonitorNotification.Check,
+	apiMLModelTraining:    message.TrainingNotification.Check,
 }
 
 // CallbackNotificationCheck returns the check of the notification that
@@ -55,14 +54,14 @@ func rewriteCallback(cfg *factory.Config, body []byte, field callbackField) ([]b
 	pointer := "/" + field.name
 	var object map[string]json.RawMessage
 	if err := json.Unmarshal(body, &object); err != nil {
-		return nil, invalidRequest(causeInvalidMsgFormat, "", err.Error())
+		return nil, invalidRequest(message.CauseInvalidMsgFormat, "", err.Error())
 	}
 	raw, present := object[field.name]
 	if !present {
 		if field.optional {
 			return body, nil
 		}
-		return nil, invalidRequest(causeMandatoryIEMissing, pointer, invalidParamReasonNotFound)
+		return nil, invalidRequest(message.CauseMandatoryIEMissing, pointer, invalidParamReasonNotFound)
 	}
 	var callback string
 	if err := json.Unmarshal(raw, &callback); err != nil {
@@ -75,11 +74,15 @@ func rewriteCallback(cfg *factory.Config, body []byte, field callbackField) ([]b
 		}
 		uri := cfg.GetSbiUri() + factory.NwdafCallbackResURIPrefix + "/" + string(role) + "/" + field.apiName +
 			strings.TrimPrefix(callback, endpoint)
-		rewritten, err := wire.ReplaceStringField(body, field.name, uri)
-		if err != nil {
-			return nil, invalidRequest(causeInvalidMsgFormat, "", err.Error())
+		encoded, err := json.Marshal(uri)
+		if err == nil {
+			object[field.name] = encoded
+			body, err = json.Marshal(object)
 		}
-		return rewritten, nil
+		if err != nil {
+			return nil, invalidRequest(message.CauseInvalidMsgFormat, "", err.Error())
+		}
+		return body, nil
 	}
 	return nil, invalidRequest(causeMandatoryIEIncorrect, pointer, "does not start with a configured role endpoint")
 }

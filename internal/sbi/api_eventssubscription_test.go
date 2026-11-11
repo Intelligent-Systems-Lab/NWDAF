@@ -52,7 +52,7 @@ func TestHandleCreateSubscription_RejectsMissingContentType(t *testing.T) {
 func TestHandleCreateSubscription_RejectsOversizedBody(t *testing.T) {
 	server := newHandlerTestServer(t, nil)
 	body := []byte(`{"notificationURI":"http://consumer.example/callback","eventSubscriptions":[]}`)
-	body = append(body, []byte(strings.Repeat("x", maxEventsSubscriptionBodyBytes))...)
+	body = append(body, []byte(strings.Repeat("x", maxBodyBytes))...)
 	c, recorder := newJSONRequestContext(
 		http.MethodPost,
 		"/nnwdaf-eventssubscription/v1/subscriptions",
@@ -74,7 +74,8 @@ func TestHandleCreateSubscription_RejectsOversizedBody(t *testing.T) {
 // write the problem the processor returns.
 func TestEventsSubscriptionHandlersForwardTheirOperation(t *testing.T) {
 	body := `{"notificationURI":"http://consumer.example/callback",` +
-		`"eventSubscriptions":[{"event":"UE_COMMUNICATION","tgtUe":{"supis":["imsi-001"]}}],"futureField":1}`
+		`"eventSubscriptions":[{"event":"UE_COMMUNICATION","tgtUe":{"supis":["imsi-466920000000001"]}}],` +
+		`"evtReq":{"notifMethod":"PERIODIC","repPeriod":1},"futureField":1}`
 	tests := []struct {
 		name      string
 		method    string

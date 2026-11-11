@@ -265,6 +265,54 @@ func TestSendNotificationPostsTheBodyToTheTargetURI(t *testing.T) {
 	}
 }
 
+// dataStoreRecord is a raw data record that PyAnLF stores in ADRF.
+const dataStoreRecord = `{"dataSub":[{"smfDataSub":{"notifId":"n1","notifUri":"http://127.0.0.1:9093/cb",` +
+	`"eventSubs":[{"event":"QFI_ALLOCATION"}]}}],"dataNotif":{"smfEventNotifs":[{"notifId":"n1",` +
+	`"eventNotifs":[{"event":"QFI_ALLOCATION","timeStamp":"2026-11-11T00:00:00Z"}]}]}}`
+
+// A hierarchical preparation notification passes the NOTE 1 of TS 29.520
+// table 5.5.6.2.8-1 with mLModelInfos; flTopologyReport alone does not
+// count (D19), so Go does not send it.
+func TestTrainingNotificationsCountOnlyStandardMembers(t *testing.T) {
+	const report = `"flTopologyReport":{"nfInstanceId":"10000000-0000-4000-8000-000000000001"}`
+	cases := []struct {
+		name       string
+		body       string
+		wantStatus int
+		wantSource string
+	}{
+		{
+			name: "with mLModelInfos",
+			body: `{"notifCorreId":"c1","mlCorreId":"p1","mLModelInfos":[{"event":"UE_COMMUNICATION",` +
+				`"mLFileAddr":{"mLModelUrl":"http://root.example/models/base"}}],` + report + `}`,
+			wantStatus: http.StatusNoContent, wantSource: backend.ResponseSourcePeer,
+		},
+		{
+			name:       "with flTopologyReport only",
+			body:       `{"notifCorreId":"c1","mlCorreId":"p1",` + report + `}`,
+			wantStatus: http.StatusBadRequest, wantSource: backend.ResponseSourceGo,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			root := newPeer(t, answer{status: http.StatusNoContent})
+			apiURL := startInternalAPI(t, testConfig())
+
+			response := call(t, apiURL, internalRequest{
+				method: http.MethodPost, path: "/internal/notifications/nnwdaf-mlmodeltraining", contentType: jsonType,
+				headers: map[string]string{backend.TargetURIHeader: root.server.URL + "/callbacks/training/c1"},
+				body:    tc.body,
+			})
+
+			sent := root.calls == 1 && string(root.body) == tc.body
+			if response.status != tc.wantStatus || response.source != tc.wantSource ||
+				sent != (tc.wantStatus == http.StatusNoContent) {
+				t.Fatalf("response = %d %s %s, sent = %v", response.status, response.source, response.body, sent)
+			}
+		})
+	}
+}
+
 type standardOperationCase struct {
 	name    string
 	request internalRequest
@@ -313,9 +361,12 @@ func standardOperationCases() []standardOperationCase {
 			name: "UDM group members",
 			request: internalRequest{
 				method: http.MethodGet,
-				path:   "/nudm-sdm/v2/group-data/group-identifiers?int-group-id=g1&ue-id-ind=true",
+				path:   "/nudm-sdm/v2/group-data/group-identifiers?int-group-id=00000001-466-92-01&ue-id-ind=true",
 			},
-			reply: answer{status: http.StatusOK, contentType: jsonType, body: `{"intGroupId":"g1"}`},
+			reply: answer{
+				status: http.StatusOK, contentType: jsonType,
+				body: `{"intGroupId":"00000001-466-92-01","ueIdList":[{"supi":"imsi-466920000000001"}]}`,
+			},
 		},
 		{
 			name: "UDM serving SMF",
@@ -323,15 +374,21 @@ func standardOperationCases() []standardOperationCase {
 				method: http.MethodGet,
 				path:   "/nudm-uecm/v1/imsi-466920000000001/registrations/smf-registrations",
 			},
-			reply: answer{status: http.StatusOK, contentType: jsonType, body: `{"smfRegistrationList":[]}`},
+			reply: answer{
+				status: http.StatusOK, contentType: jsonType,
+				body: `{"smfRegistrationList":[{"smfInstanceId":"55555555-5555-4555-8555-555555555555",` +
+					`"pduSessionId":1,"singleNssai":{"sst":1},"plmnId":{"mcc":"466","mnc":"92"}}]}`,
+			},
 		},
 		{
 			name: "ADRF data storage",
 			request: internalRequest{
 				method: http.MethodPost, path: "/nadrf-datamanagement/v1/data-store-records",
-				contentType: jsonType, body: `{"dataSub":[{}]}`,
+				contentType: jsonType, body: dataStoreRecord,
 			},
-			reply: answer{status: http.StatusCreated, contentType: jsonType, location: "http://adrf/r/1", body: `{}`},
+			reply: answer{
+				status: http.StatusCreated, contentType: jsonType, location: "http://adrf/r/1", body: dataStoreRecord,
+			},
 		},
 		{
 			name: "ADRF model retrieval",
@@ -339,7 +396,11 @@ func standardOperationCases() []standardOperationCase {
 				method: http.MethodGet,
 				path:   "/nadrf-mlmodelmanagement/v1/mlmodel-store-records?store-trans-id=t1",
 			},
-			reply: answer{status: http.StatusOK, contentType: jsonType, body: `{"nfInstanceId":"n1"}`},
+			reply: answer{
+				status: http.StatusOK, contentType: jsonType,
+				body: `{"nfInstanceId":"55555555-5555-4555-8555-555555555555",` +
+					`"mlModels":[{"modelUniqueId":1,"mlModel":"http://pymtlf/models/1"}]}`,
+			},
 		},
 	}
 }
@@ -396,7 +457,7 @@ func TestPeerResponsesAreReturnedAsIsWithTheirCheckResult(t *testing.T) {
 			wantSource: backend.ResponseSourcePeerInvalid,
 		},
 		{
-			name: "undeclared status", path: "/nadrf-datamanagement/v1/data-store-records", body: `{"dataSub":[]}`,
+			name: "undeclared status", path: "/nadrf-datamanagement/v1/data-store-records", body: dataStoreRecord,
 			reply:      answer{status: http.StatusAccepted},
 			wantSource: backend.ResponseSourcePeerInvalid,
 		},
@@ -498,7 +559,7 @@ func TestRequestsGoCannotSendAreAnswered400AndNotSent(t *testing.T) {
 			},
 		},
 		{
-			name: "body without a mandatory member", wantCause: "INVALID_MSG_FORMAT",
+			name: "body without a mandatory member", wantParam: "/notifCorrId", wantCause: "MANDATORY_IE_MISSING",
 			request: internalRequest{
 				method: http.MethodPost, path: "/nnwdaf-mlmodelmonitor/v1/subscriptions", contentType: jsonType,
 				body: `{"modelIds":[1],"notificationUri":"http://127.0.0.1:9292/callbacks/monitor/1"}`,
@@ -506,7 +567,7 @@ func TestRequestsGoCannotSendAreAnswered400AndNotSent(t *testing.T) {
 		},
 		{
 			name: "discovery without requester-nf-type", wantParam: "requester-nf-type",
-			wantCause: "MANDATORY_IE_MISSING",
+			wantCause: "MANDATORY_QUERY_PARAM_MISSING",
 			request:   internalRequest{method: http.MethodGet, path: "/nnrf-disc/v1/nf-instances?target-nf-type=ADRF"},
 		},
 	}

@@ -5,9 +5,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	wire "github.com/free5gc/nwdaf/internal/compat/mlmodeltraining"
+	"github.com/free5gc/nwdaf/internal/compat/message"
 	"github.com/free5gc/nwdaf/internal/sbi/processor"
-	"github.com/free5gc/openapi/models"
 )
 
 func (s *Server) getMLModelTrainingRoutes() []Route {
@@ -32,27 +31,17 @@ func (s *Server) getMLModelTrainingRoutes() []Route {
 }
 
 func (s *Server) HandleCreateMLModelTraining(c *gin.Context) {
-	s.forwardWithBody(c, processor.TrainingSubscribe, "application/json",
-		checkBody(wire.ParseNwdafMLModelTrainSubsc), mlModelTrainingRequestProblem)
+	s.forwardWithBody(c, processor.TrainingSubscribe, jsonMediaType, message.TrainingSubscriptionRequest)
 }
 
 func (s *Server) HandleReplaceMLModelTraining(c *gin.Context) {
-	s.forwardWithBody(c, processor.TrainingUpdate, "application/json",
-		checkBody(wire.ParseNwdafMLModelTrainSubsc), mlModelTrainingRequestProblem)
+	s.forwardWithBody(c, processor.TrainingUpdate, jsonMediaType, message.TrainingSubscriptionRequest)
 }
 
 func (s *Server) HandlePatchMLModelTraining(c *gin.Context) {
-	s.forwardWithBody(c, processor.TrainingModify, "application/merge-patch+json",
-		checkBody(wire.ParseNwdafMLModelTrainSubscPatch), mlModelTrainingRequestProblem)
+	s.forwardWithBody(c, processor.TrainingModify, mergePatchMediaType, message.TrainingSubscriptionPatch)
 }
 
 func (s *Server) HandleDeleteMLModelTraining(c *gin.Context) {
 	s.forward(c, processor.TrainingUnsubscribe, nil)
-}
-
-func mlModelTrainingRequestProblem(err error) *models.ProblemDetails {
-	if problem, ok := wire.ProblemDetailsForValidation(err); ok {
-		return problem
-	}
-	return nil
 }

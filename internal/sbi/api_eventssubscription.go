@@ -1,80 +1,27 @@
 package sbi
 
 import (
-	"errors"
-	"io"
-	"mime"
-	"net/http"
-
 	"github.com/gin-gonic/gin"
 
+	"github.com/free5gc/nwdaf/internal/compat/message"
 	"github.com/free5gc/nwdaf/internal/logger"
 	"github.com/free5gc/nwdaf/internal/sbi/processor"
-	"github.com/free5gc/nwdaf/internal/util"
-	"github.com/free5gc/openapi"
-	"github.com/free5gc/openapi/models"
 )
-
-const maxEventsSubscriptionBodyBytes = 1024 * 1024
 
 // HandleCreateSubscription handles POST /subscriptions
 func (s *Server) HandleCreateSubscription(c *gin.Context) {
 	logger.SBILog.Info("Handle CreateSubscription")
-	body, problem := readEventsSubscriptionBody(c)
-	if problem != nil {
-		util.GinProblemJson(c, problem)
-		return
-	}
-	s.forward(c, processor.EventsSubscribe, body)
+	s.forwardWithBody(c, processor.EventsSubscribe, jsonMediaType, message.EventsSubscriptionRequest)
 }
 
 // HandleUpdateSubscription handles PUT /subscriptions/:subscriptionId
 func (s *Server) HandleUpdateSubscription(c *gin.Context) {
 	logger.SBILog.Infof("Handle UpdateSubscription: sub=%s", c.Param("subscriptionId"))
-	body, problem := readEventsSubscriptionBody(c)
-	if problem != nil {
-		util.GinProblemJson(c, problem)
-		return
-	}
-	s.forward(c, processor.EventsUpdate, body)
+	s.forwardWithBody(c, processor.EventsUpdate, jsonMediaType, message.EventsSubscriptionRequest)
 }
 
 // HandleDeleteSubscription handles DELETE /subscriptions/:subscriptionId
 func (s *Server) HandleDeleteSubscription(c *gin.Context) {
 	logger.SBILog.Infof("Handle DeleteSubscription: sub=%s", c.Param("subscriptionId"))
 	s.forward(c, processor.EventsUnsubscribe, nil)
-}
-
-// readEventsSubscriptionBody reads the request body and checks that it is an
-// NnwdafEventsSubscription; the body is forwarded as read.
-func readEventsSubscriptionBody(c *gin.Context) ([]byte, *models.ProblemDetails) {
-	mediaType, _, err := mime.ParseMediaType(c.GetHeader("Content-Type"))
-	if err != nil || mediaType != "application/json" {
-		return nil, &models.ProblemDetails{
-			Status: http.StatusUnsupportedMediaType,
-			Title:  http.StatusText(http.StatusUnsupportedMediaType),
-			Detail: "Content-Type must be application/json",
-		}
-	}
-
-	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxEventsSubscriptionBodyBytes)
-	body, err := io.ReadAll(c.Request.Body)
-	if err != nil {
-		var maxBytesError *http.MaxBytesError
-		if errors.As(err, &maxBytesError) {
-			return nil, &models.ProblemDetails{
-				Status: http.StatusRequestEntityTooLarge,
-				Title:  http.StatusText(http.StatusRequestEntityTooLarge),
-				Detail: "Events Subscription body exceeds the configured transport limit",
-			}
-		}
-		logger.SBILog.Errorf("Read Events Subscription body error: %+v", err)
-		return nil, openapi.ProblemDetailsSystemFailure(err.Error())
-	}
-
-	var req models.NnwdafEventsSubscription
-	if deserializeErr := openapi.Deserialize(&req, body, "application/json"); deserializeErr != nil {
-		return nil, openapi.ProblemDetailsMalformedReqSyntax(deserializeErr.Error())
-	}
-	return body, nil
 }

@@ -6,19 +6,20 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/free5gc/nwdaf/internal/compat/message"
 	"github.com/free5gc/nwdaf/internal/util"
 	"github.com/free5gc/nwdaf/pkg/factory"
 	"github.com/free5gc/openapi/models"
 )
 
 // Causes of the errors that Go generates on the internal API (architecture
-// section 9.1, TS 29.500 Table 5.2.7.2-1).
+// section 9.1, TS 29.500 Table 5.2.7.2-1); the causes of a body that does not
+// conform are message.CauseInvalidMsgFormat and message.CauseMandatoryIEMissing.
 const (
-	causeInvalidMsgFormat      = "INVALID_MSG_FORMAT"
-	causeMandatoryIEMissing    = "MANDATORY_IE_MISSING"
-	causeMandatoryIEIncorrect  = "MANDATORY_IE_INCORRECT"
-	causeTimedOutRequest       = "TIMED_OUT_REQUEST"
-	invalidParamReasonNotFound = "is missing"
+	causeMandatoryIEIncorrect       = "MANDATORY_IE_INCORRECT"
+	causeMandatoryQueryParamMissing = "MANDATORY_QUERY_PARAM_MISSING"
+	causeTimedOutRequest            = "TIMED_OUT_REQUEST"
+	invalidParamReasonNotFound      = "is missing"
 )
 
 // RoleNotConfiguredProblem answers an external operation whose role has no
@@ -54,7 +55,7 @@ func invalidRequest(cause, param, reason string) *models.ProblemDetails {
 
 // missingHeader is the 400 for a mandatory internal header that is absent.
 func missingHeader(name string) *models.ProblemDetails {
-	return invalidRequest(causeMandatoryIEMissing, name, invalidParamReasonNotFound)
+	return invalidRequest(message.CauseMandatoryIEMissing, name, invalidParamReasonNotFound)
 }
 
 // noResponseProblem is the answer when the NF that Go sent a request to did

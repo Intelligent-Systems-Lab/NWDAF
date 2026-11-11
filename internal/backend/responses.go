@@ -67,11 +67,3 @@ func (r Responses) Check(status int, contentType, location string, body []byte) 
 	}
 	return checkBody(body)
 }
-
-// Body adapts a parser of a standard type to the check of a body.
-func Body[T any](parse func([]byte) (T, error)) func([]byte) error {
-	return func(body []byte) error {
-		_, err := parse(body)
-		return err
-	}
-}

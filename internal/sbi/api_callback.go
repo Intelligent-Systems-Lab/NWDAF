@@ -25,11 +25,11 @@ func (s *Server) getCallbackRoutes() []Route {
 // HandleCallback receives a notification on a callback URI that Go wrote and
 // forwards it to the backend of the role in the path.
 func (s *Server) HandleCallback(c *gin.Context) {
-	body, ok := readMLModelBody(c, "application/json")
-	if !ok {
-		return
+	body, problem := readBody(c, jsonMediaType)
+	if problem == nil {
+		problem = s.processor.ForwardCallback(c, body)
 	}
-	if problem := s.processor.ForwardCallback(c, body); problem != nil {
+	if problem != nil {
 		util.GinProblemJson(c, problem)
 	}
 }

@@ -9,7 +9,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	trainingwire "github.com/free5gc/nwdaf/internal/compat/mlmodeltraining"
+	"github.com/free5gc/nwdaf/internal/compat/message"
 	"github.com/free5gc/nwdaf/internal/logger"
 	"github.com/free5gc/nwdaf/internal/sbi/consumer"
 	"github.com/free5gc/openapi/models"
@@ -126,7 +126,7 @@ func absoluteHTTPURI(c *gin.Context, name string) (string, *models.ProblemDetail
 func mandatoryQuery(c *gin.Context, names []string) *models.ProblemDetails {
 	for _, name := range names {
 		if c.Query(name) == "" {
-			return invalidRequest(causeMandatoryIEMissing, name, invalidParamReasonNotFound)
+			return invalidRequest(causeMandatoryQueryParamMissing, name, invalidParamReasonNotFound)
 		}
 	}
 	return nil
@@ -141,29 +141,19 @@ func (s *Server) requestBody(
 ) ([]byte, *models.ProblemDetails) {
 	received, _, err := mime.ParseMediaType(c.GetHeader("Content-Type"))
 	if err != nil || received != mediaType {
-		return nil, invalidRequest(causeInvalidMsgFormat, "Content-Type", "must be "+mediaType)
+		return nil, invalidRequest(message.CauseInvalidMsgFormat, "Content-Type", "must be "+mediaType)
 	}
 	body, err := io.ReadAll(c.Request.Body)
 	if err != nil {
-		return nil, invalidRequest(causeInvalidMsgFormat, "", err.Error())
+		return nil, invalidRequest(message.CauseInvalidMsgFormat, "", err.Error())
 	}
 	if err = check(body); err != nil {
-		return nil, bodyProblem(err)
+		return nil, message.Problem(err)
 	}
 	if callback == nil {
 		return body, nil
 	}
 	return rewriteCallback(s.cfg, body, *callback)
-}
-
-// bodyProblem is the 400 for a body that does not conform, with the
-// parameters the compat check names.
-func bodyProblem(err error) *models.ProblemDetails {
-	problem := invalidRequest(causeInvalidMsgFormat, "", err.Error())
-	if compat, ok := trainingwire.ProblemDetailsForValidation(err); ok {
-		problem.InvalidParams = compat.InvalidParams
-	}
-	return problem
 }
 
 // send sends request and returns the NF response to the backend as is,

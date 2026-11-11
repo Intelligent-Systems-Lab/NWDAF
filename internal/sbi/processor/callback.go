@@ -7,9 +7,8 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/free5gc/nwdaf/internal/backend"
-	trainingwire "github.com/free5gc/nwdaf/internal/compat/mlmodeltraining"
+	"github.com/free5gc/nwdaf/internal/compat/message"
 	"github.com/free5gc/nwdaf/pkg/factory"
-	"github.com/free5gc/openapi"
 	"github.com/free5gc/openapi/models"
 )
 
@@ -31,10 +30,7 @@ func (p *Processor) ForwardCallback(c *gin.Context, body []byte) *models.Problem
 		}
 	}
 	if err := check(body); err != nil {
-		if problem, ok := trainingwire.ProblemDetailsForValidation(err); ok {
-			return problem
-		}
-		return openapi.ProblemDetailsMalformedReqSyntax(err.Error())
+		return message.Problem(err)
 	}
 	prefix := factory.NwdafCallbackResURIPrefix + "/" + string(role) + "/" + apiName
 	return p.forward(c, role, backend.ForwardRequest{

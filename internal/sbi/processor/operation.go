@@ -4,8 +4,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/free5gc/nwdaf/internal/backend"
-	wire "github.com/free5gc/nwdaf/internal/compat/mlmodel"
-	trainingwire "github.com/free5gc/nwdaf/internal/compat/mlmodeltraining"
+	"github.com/free5gc/nwdaf/internal/compat/message"
 	"github.com/free5gc/nwdaf/internal/logger"
 	"github.com/free5gc/nwdaf/pkg/factory"
 	"github.com/free5gc/openapi"
@@ -42,11 +41,11 @@ type operationContract struct {
 }
 
 var (
-	checkEventsSubscription    = backend.Body(parseEventsSubscription)
-	checkProvisionSubscription = backend.Body(wire.ParseMLModelProvisionSubscription)
-	checkMonitorRegistration   = backend.Body(wire.ParseMLModelMonitorRegistration)
-	checkMonitorSubscription   = backend.Body(wire.ParseMLModelMonitorSubscription)
-	checkTrainingSubscription  = backend.Body(trainingwire.ParseNwdafMLModelTrainSubsc)
+	checkEventsSubscription    = message.EventsSubscription.Check
+	checkProvisionSubscription = message.ProvisionSubscription.Check
+	checkMonitorRegistration   = message.MonitorRegistration.Check
+	checkMonitorSubscription   = message.MonitorSubscription.Check
+	checkTrainingSubscription  = message.TrainingSubscription.Check
 )
 
 var operationContracts = map[Operation]operationContract{
@@ -113,12 +112,4 @@ func (p *Processor) forward(
 	}
 	c.Data(response.StatusCode, response.ContentType, response.Body)
 	return nil
-}
-
-func parseEventsSubscription(body []byte) (*models.NnwdafEventsSubscription, error) {
-	var value models.NnwdafEventsSubscription
-	if err := openapi.Deserialize(&value, body, "application/json"); err != nil {
-		return nil, err
-	}
-	return &value, nil
 }

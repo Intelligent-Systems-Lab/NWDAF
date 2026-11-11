@@ -171,7 +171,7 @@ func TestMLModelHandlersValidateMediaTypeSizeAndMandatoryFields(t *testing.T) {
 		},
 		{
 			name: "oversized", contentType: "application/json",
-			body:       strings.Repeat(" ", maxMLModelBodyBytes+1),
+			body:       strings.Repeat(" ", maxBodyBytes+1),
 			wantStatus: http.StatusRequestEntityTooLarge,
 		},
 	}
