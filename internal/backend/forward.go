@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"strings"
 
 	"github.com/free5gc/nwdaf/pkg/factory"
 	"github.com/free5gc/openapi/models"
@@ -78,6 +79,33 @@ func Forward(
 		Location:    response.Header.Get("Location"),
 		Body:        body,
 	}, nil
+}
+
+// ForwardNotification posts a notification to uri, a callback that starts
+// with the endpoint of a configured role followed by "/", and returns the
+// backend's response as Forward does.
+func ForwardNotification(
+	ctx context.Context,
+	cfg *factory.Config,
+	uri, contentType string,
+	body []byte,
+) (*ForwardResponse, *models.ProblemDetails) {
+	role, rest, found := callbackRole(cfg, uri)
+	if !found {
+		return nil, &models.ProblemDetails{
+			Status: http.StatusNotFound,
+			Title:  http.StatusText(http.StatusNotFound),
+			Detail: uri + " " + notARoleCallback,
+		}
+	}
+	path, query, _ := strings.Cut(rest, "?")
+	return Forward(ctx, cfg, role, ForwardRequest{
+		Method:      http.MethodPost,
+		Path:        path,
+		RawQuery:    query,
+		ContentType: contentType,
+		Body:        body,
+	})
 }
 
 func transportProblem(role factory.Role, err error) *models.ProblemDetails {

@@ -9,7 +9,9 @@ import (
 
 	"go.uber.org/mock/gomock"
 
+	nwdaf_context "github.com/free5gc/nwdaf/internal/context"
 	"github.com/free5gc/nwdaf/internal/sbi/processor"
+	"github.com/free5gc/nwdaf/internal/util"
 	"github.com/free5gc/nwdaf/pkg/app"
 	"github.com/free5gc/nwdaf/pkg/factory"
 )
@@ -36,7 +38,8 @@ func newCallbackSBI(t *testing.T, mtlfEndpoint string) *Server {
 	}}
 	mockApp := app.NewMockApp(gomock.NewController(t))
 	mockApp.EXPECT().Config().Return(cfg).AnyTimes()
-	server, err := NewServer(callbackTestApp{MockApp: mockApp, processor: processor.NewProcessor(mockApp)}, "")
+	nwdafProcessor := processor.NewProcessor(mockApp, nwdaf_context.NewSMFSubscriptions(nil))
+	server, err := NewServer(callbackTestApp{MockApp: mockApp, processor: nwdafProcessor}, "")
 	if err != nil {
 		t.Fatalf("NewServer() error = %v", err)
 	}
@@ -75,5 +78,23 @@ func TestCallbackRouteForwardsToTheRoleInThePath(t *testing.T) {
 	}
 	if receivedPath != rest || !bytes.Equal(receivedBody, notification) {
 		t.Fatalf("MTLF received %s %s", receivedPath, receivedBody)
+	}
+}
+
+// The UPF callback of architecture section 9.5 is routed beside the backend
+// callbacks; a notification of no shared subscription is not found.
+func TestUPFCallbackRouteReachesTheProcessor(t *testing.T) {
+	server := newCallbackSBI(t, "http://127.0.0.1:9292")
+	notification := `{"correlationId":"unknown","notificationItems":[{"eventType":"USER_DATA_USAGE_MEASURES",` +
+		`"ueIpv4Addr":"10.60.0.1","timeStamp":"2026-11-11T10:00:30Z"}]}`
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodPost,
+		"/nnwdaf-callback/v1/upf-event-exposure", bytes.NewBufferString(notification))
+	request.Header.Set("Content-Type", "application/json")
+	recorder := httptest.NewRecorder()
+
+	server.router.ServeHTTP(recorder, request)
+
+	if recorder.Code != http.StatusNotFound || recorder.Header().Get("Content-Type") != util.ProblemJSONContentType {
+		t.Fatalf("response = %d %s", recorder.Code, recorder.Header().Get("Content-Type"))
 	}
 }

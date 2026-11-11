@@ -55,6 +55,7 @@ type nwdafApp interface {
 type processorAPI interface {
 	ForwardOperation(c *gin.Context, operation processor.Operation, body []byte) *models.ProblemDetails
 	ForwardCallback(c *gin.Context, body []byte) *models.ProblemDetails
+	DistributeUPFNotification(c *gin.Context, body []byte) *models.ProblemDetails
 }
 
 type Server struct {

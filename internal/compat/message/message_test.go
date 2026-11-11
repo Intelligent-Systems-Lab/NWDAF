@@ -67,6 +67,12 @@ func messageCases() []messageCase {
 			wantParam: "", wantCause: invalid,
 		},
 		{
+			name: "UPF notification without a UE address", message: message.UPFNotification,
+			body: `{"correlationId":"c1","notificationItems":[{"eventType":"USER_DATA_USAGE_MEASURES",` +
+				`"timeStamp":"2026-11-11T10:00:30Z"}]}`,
+			wantParam: "/notificationItems/0", wantCause: missing,
+		},
+		{
 			name: "accuracy with adrfId and adrfSetId", message: message.MonitorNotification,
 			body: `{"notifCorrId":"c1","modelAccuInfos":[{"modelId":1,` +
 				`"adrfId":"55555555-5555-4555-8555-555555555555","adrfSetId":"set1"}]}`,

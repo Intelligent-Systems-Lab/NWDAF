@@ -67,13 +67,14 @@ func NewApp(ctx context.Context, cfg *factory.Config) (*NwdafApp, error) {
 	}
 	nwdaf.nrfManagement = nwdaf.consumer
 
-	nwdaf.processor = processor.NewProcessor(nwdaf)
+	smfSubscriptions := nwdaf_context.NewSMFSubscriptions(nwdaf.consumer.DeleteSMFSubscription)
+	nwdaf.processor = processor.NewProcessor(nwdaf, smfSubscriptions)
 
 	nwdaf.sbiServer, err = sbi.NewServer(nwdaf, "")
 	if err != nil {
 		return nil, err
 	}
-	nwdaf.backendServer, err = backend.NewServer(cfg, nwdaf.nwdafCtx.NfId, nwdaf.consumer)
+	nwdaf.backendServer, err = backend.NewServer(cfg, nwdaf.nwdafCtx.NfId, nwdaf.consumer, smfSubscriptions)
 	if err != nil {
 		return nil, err
 	}

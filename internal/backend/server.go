@@ -10,6 +10,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	nwdaf_context "github.com/free5gc/nwdaf/internal/context"
 	"github.com/free5gc/nwdaf/internal/logger"
 	"github.com/free5gc/nwdaf/internal/sbi/consumer"
 	"github.com/free5gc/nwdaf/pkg/factory"
@@ -34,29 +35,40 @@ const (
 // Server is the single backend-facing internal API: one listener on
 // backend.bindingIPv4 and backend.port for every role.
 type Server struct {
-	cfg          *factory.Config
-	nfInstanceID string
-	consumer     *consumer.Consumer
-	httpServer   *http.Server
-	listener     net.Listener
-	router       *gin.Engine
+	cfg              *factory.Config
+	nfInstanceID     string
+	consumer         *consumer.Consumer
+	smfSubscriptions *nwdaf_context.SMFSubscriptions
+	httpServer       *http.Server
+	listener         net.Listener
+	router           *gin.Engine
 }
 
 // NewServer builds the internal API. nfInstanceID is the NF instance ID that
-// the NWDAF context holds, and consumer sends the requests that backends ask
-// Go to send.
-func NewServer(cfg *factory.Config, nfInstanceID string, consumer *consumer.Consumer) (*Server, error) {
+// the NWDAF context holds, consumer sends the requests that backends ask Go
+// to send, and smfSubscriptions holds the subscriptions that Go shares at
+// SMFs.
+func NewServer(
+	cfg *factory.Config,
+	nfInstanceID string,
+	consumer *consumer.Consumer,
+	smfSubscriptions *nwdaf_context.SMFSubscriptions,
+) (*Server, error) {
 	gin.SetMode(gin.ReleaseMode)
 
 	s := &Server{
-		cfg:          cfg,
-		nfInstanceID: nfInstanceID,
-		consumer:     consumer,
-		router:       logger_util.NewGinWithLogrus(logger.GinLog),
+		cfg:              cfg,
+		nfInstanceID:     nfInstanceID,
+		consumer:         consumer,
+		smfSubscriptions: smfSubscriptions,
+		router:           logger_util.NewGinWithLogrus(logger.GinLog),
 	}
 	s.router.Use(gin.Recovery())
 	s.router.GET("/internal/nwdaf-context", s.HandleGetNwdafContext)
 	s.router.POST("/internal/notifications/:apiName", s.HandleSendNotification)
+	s.router.POST(smfSubscriptionsPath, s.HandleCreateSMFSubscription)
+	s.router.PUT(smfSubscriptionsPath+"/:id", s.HandleRenewSMFSubscription)
+	s.router.DELETE(smfSubscriptionsPath+"/:id", s.HandleDeleteSMFSubscription)
 	for _, operation := range standardOperations() {
 		s.router.Handle(operation.method, operation.path, s.handleStandard(operation))
 	}

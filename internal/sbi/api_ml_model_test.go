@@ -32,6 +32,10 @@ func (*apiMLModelProcessorStub) ForwardCallback(*gin.Context, []byte) *models.Pr
 	return nil
 }
 
+func (*apiMLModelProcessorStub) DistributeUPFNotification(*gin.Context, []byte) *models.ProblemDetails {
+	return nil
+}
+
 func TestMLModelRouteMatricesMatchRelease18Methods(t *testing.T) {
 	t.Parallel()
 

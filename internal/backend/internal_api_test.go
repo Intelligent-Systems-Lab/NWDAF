@@ -14,6 +14,7 @@ import (
 	"go.uber.org/mock/gomock"
 
 	"github.com/free5gc/nwdaf/internal/backend"
+	nwdaf_context "github.com/free5gc/nwdaf/internal/context"
 	"github.com/free5gc/nwdaf/internal/sbi/consumer"
 	"github.com/free5gc/nwdaf/pkg/app"
 	"github.com/free5gc/nwdaf/pkg/factory"
@@ -43,7 +44,8 @@ func startInternalAPI(t *testing.T, cfg *factory.Config) string {
 	if err != nil {
 		t.Fatalf("NewConsumer() error = %v", err)
 	}
-	server, err := backend.NewServer(cfg, "33333333-3333-4333-8333-333333333333", nfConsumer)
+	smfSubscriptions := nwdaf_context.NewSMFSubscriptions(nfConsumer.DeleteSMFSubscription)
+	server, err := backend.NewServer(cfg, "33333333-3333-4333-8333-333333333333", nfConsumer, smfSubscriptions)
 	if err != nil {
 		t.Fatalf("NewServer() error = %v", err)
 	}
@@ -344,18 +346,6 @@ func standardOperationCases() []standardOperationCase {
 			name:    "Provision DELETE",
 			request: internalRequest{method: http.MethodDelete, path: "/nnwdaf-mlmodelprovision/v1/subscriptions/sub-1"},
 			reply:   answer{status: http.StatusNoContent},
-		},
-		{
-			name: "SMF subscription",
-			request: internalRequest{
-				method: http.MethodPost, path: "/nsmf-event-exposure/v1/subscriptions", contentType: jsonType,
-				body: `{"notifId":"c3a1e5b2","notifUri":"http://127.0.0.1:9093/callbacks/upf-event-exposure",` +
-					`"eventSubs":[{"event":"UPF_EVENT"}]}`,
-			},
-			reply: answer{
-				status: http.StatusCreated, contentType: jsonType, location: "http://smf/subscriptions/1",
-				body: `{"notifId":"c3a1e5b2","notifUri":"http://x/y","eventSubs":[{"event":"UPF_EVENT"}]}`,
-			},
 		},
 		{
 			name: "UDM group members",

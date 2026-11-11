@@ -39,6 +39,7 @@ var (
 	GroupIdentifiers    = newMessage("TS29503_Nudm_SDM.yaml", "GroupIdentifiers")
 	SmfRegistrationInfo = newMessage("TS29503_Nudm_UECM.yaml", "SmfRegistrationInfo")
 	EventExposure       = newMessage("TS29508_Nsmf_EventExposure.yaml", "NsmfEventExposure")
+	UPFNotification     = newMessage("TS29564_Nupf_EventExposure.yaml", "NotificationData")
 
 	DataStoreRecord           = newMessage("TS29575_Nadrf_DataManagement.yaml", "NadrfDataStoreRecord")
 	DataRetrievalSubscription = newMessage("TS29575_Nadrf_DataManagement.yaml",

@@ -71,10 +71,10 @@ func nwdafOperations() []standardOperation {
 	}
 }
 
-// otherNFOperations are the requests to SMF, UDM and ADRF.
+// otherNFOperations are the requests to UDM and ADRF; the SMF subscriptions
+// are local references (smf_subscription.go).
 func otherNFOperations() []standardOperation {
 	const (
-		smfs       = "/nsmf-event-exposure/v1/subscriptions"
 		retrievals = "/nadrf-datamanagement/v1/data-retrieval-subscriptions"
 		mlModels   = "/nadrf-mlmodelmanagement/v1/mlmodel-store-records"
 	)
@@ -86,16 +86,6 @@ func otherNFOperations() []standardOperation {
 		}
 	}
 	return []standardOperation{
-		// Until Go shares SMF subscriptions, it sends them on as they are.
-		{
-			method: http.MethodPost, path: smfs, mediaType: jsonMediaType, request: message.EventExposure.Check,
-			responses: Created(message.EventExposure.Check),
-		},
-		{
-			method: http.MethodPut, path: smfs + "/:id", mediaType: jsonMediaType, request: message.EventExposure.Check,
-			responses: Updated(message.EventExposure.Check),
-		},
-		{method: http.MethodDelete, path: smfs + "/:id", responses: NoContent()},
 		{
 			method: http.MethodGet, path: "/nudm-sdm/v2/group-data/group-identifiers",
 			responses: retrieved(message.GroupIdentifiers.Check, false),

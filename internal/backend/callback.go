@@ -67,22 +67,33 @@ func rewriteCallback(cfg *factory.Config, body []byte, field callbackField) ([]b
 	if err := json.Unmarshal(raw, &callback); err != nil {
 		return nil, invalidRequest(causeMandatoryIEIncorrect, pointer, "is not a string")
 	}
+	role, rest, found := callbackRole(cfg, callback)
+	if !found {
+		return nil, invalidRequest(causeMandatoryIEIncorrect, pointer, notARoleCallback)
+	}
+	uri := cfg.GetSbiUri() + factory.NwdafCallbackResURIPrefix + "/" + string(role) + "/" + field.apiName + rest
+	encoded, err := json.Marshal(uri)
+	if err == nil {
+		object[field.name] = encoded
+		body, err = json.Marshal(object)
+	}
+	if err != nil {
+		return nil, invalidRequest(message.CauseInvalidMsgFormat, "", err.Error())
+	}
+	return body, nil
+}
+
+const notARoleCallback = "does not start with a configured role endpoint"
+
+// callbackRole returns the role whose endpoint followed by "/" starts
+// callback, and the rest of callback after the endpoint. When both roles
+// have the same endpoint it is AnLF; the destination is the same.
+func callbackRole(cfg *factory.Config, callback string) (factory.Role, string, bool) {
 	for _, role := range []factory.Role{factory.RoleAnLF, factory.RoleMTLF} {
 		endpoint, configured := cfg.RoleEndpoint(role)
-		if !configured || !strings.HasPrefix(callback, endpoint+"/") {
-			continue
+		if configured && strings.HasPrefix(callback, endpoint+"/") {
+			return role, strings.TrimPrefix(callback, endpoint), true
 		}
-		uri := cfg.GetSbiUri() + factory.NwdafCallbackResURIPrefix + "/" + string(role) + "/" + field.apiName +
-			strings.TrimPrefix(callback, endpoint)
-		encoded, err := json.Marshal(uri)
-		if err == nil {
-			object[field.name] = encoded
-			body, err = json.Marshal(object)
-		}
-		if err != nil {
-			return nil, invalidRequest(message.CauseInvalidMsgFormat, "", err.Error())
-		}
-		return body, nil
 	}
-	return nil, invalidRequest(causeMandatoryIEIncorrect, pointer, "does not start with a configured role endpoint")
+	return "", "", false
 }

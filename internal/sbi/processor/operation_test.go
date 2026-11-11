@@ -84,7 +84,7 @@ func forwardTestProcessor(anlfEndpoint, mtlfEndpoint string) *Processor {
 		Sbi:     &factory.Sbi{Scheme: "http", RegisterIPv4: "127.0.0.1", BindingIPv4: "127.0.0.1", Port: 8080},
 		Backend: backendConfig,
 	}}
-	return NewProcessor(&testApp{cfg: cfg})
+	return NewProcessor(&testApp{cfg: cfg}, nil)
 }
 
 func forwardRequest(

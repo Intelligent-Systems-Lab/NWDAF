@@ -10,9 +10,16 @@ import (
 
 // getCallbackRoutes lists the callback URIs that Go writes for backends,
 // "/{role}/{apiName}{rest}" under factory.NwdafCallbackResURIPrefix
-// (architecture section 9.4).
+// (architecture section 9.4), and the callback of the UPF notifications of
+// the subscriptions that Go shares at SMFs (section 9.5).
 func (s *Server) getCallbackRoutes() []Route {
 	return []Route{
+		{
+			Name:    "ReceiveUPFNotification",
+			Method:  http.MethodPost,
+			Pattern: "/upf-event-exposure",
+			APIFunc: s.HandleUPFNotification,
+		},
 		{
 			Name:    "ReceiveBackendCallback",
 			Method:  http.MethodPost,
@@ -28,6 +35,18 @@ func (s *Server) HandleCallback(c *gin.Context) {
 	body, problem := readBody(c, jsonMediaType)
 	if problem == nil {
 		problem = s.processor.ForwardCallback(c, body)
+	}
+	if problem != nil {
+		util.GinProblemJson(c, problem)
+	}
+}
+
+// HandleUPFNotification receives a UPF notification and distributes it to the
+// local references of the shared subscription.
+func (s *Server) HandleUPFNotification(c *gin.Context) {
+	body, problem := readBody(c, jsonMediaType)
+	if problem == nil {
+		problem = s.processor.DistributeUPFNotification(c, body)
 	}
 	if problem != nil {
 		util.GinProblemJson(c, problem)

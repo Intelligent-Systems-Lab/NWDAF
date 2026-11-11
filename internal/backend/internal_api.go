@@ -160,6 +160,19 @@ func (s *Server) requestBody(
 // marked PEER or PEER_INVALID by whether it conforms to responses (D18-4).
 func (s *Server) send(c *gin.Context, request consumer.Request, responses Responses) {
 	response, err := s.consumer.Send(c.Request.Context(), request)
+	writeNFResponse(c, request, response, err, responses)
+}
+
+// writeNFResponse returns response, the answer of the NF to request, to the
+// backend as is, marked PEER or PEER_INVALID by whether it conforms to
+// responses; err means that the NF did not answer (D18-4).
+func writeNFResponse(
+	c *gin.Context,
+	request consumer.Request,
+	response *consumer.Response,
+	err error,
+	responses Responses,
+) {
 	if err != nil {
 		logger.BackendLog.Warnf("%s %s got no response: %v", request.Method, request.URI, err)
 		writeGoProblem(c, noResponseProblem(err))

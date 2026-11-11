@@ -41,6 +41,20 @@ func (m *MockprocessorAPI) EXPECT() *MockprocessorAPIMockRecorder {
 	return m.recorder
 }
 
+// DistributeUPFNotification mocks base method.
+func (m *MockprocessorAPI) DistributeUPFNotification(c *gin.Context, body []byte) *models.ProblemDetails {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "DistributeUPFNotification", c, body)
+	ret0, _ := ret[0].(*models.ProblemDetails)
+	return ret0
+}
+
+// DistributeUPFNotification indicates an expected call of DistributeUPFNotification.
+func (mr *MockprocessorAPIMockRecorder) DistributeUPFNotification(c, body any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DistributeUPFNotification", reflect.TypeOf((*MockprocessorAPI)(nil).DistributeUPFNotification), c, body)
+}
+
 // ForwardCallback mocks base method.
 func (m *MockprocessorAPI) ForwardCallback(c *gin.Context, body []byte) *models.ProblemDetails {
 	m.ctrl.T.Helper()
