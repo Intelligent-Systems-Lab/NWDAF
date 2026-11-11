@@ -11,7 +11,7 @@ if ! command -v deadcode >/dev/null; then
 fi
 
 actual=$(deadcode ./cmd/... | sed -E 's/:[0-9]+:[0-9]+: unreachable func: /: /' | sort)
-allowed=$(grep -vE '^\s*(#|$)' deadcode-allowlist.txt | sort)
+allowed=$(grep -vE '^\s*(#|$)' deadcode-allowlist.txt | sort || true)
 
 new=$(comm -23 <(echo "$actual") <(echo "$allowed"))
 stale=$(comm -13 <(echo "$actual") <(echo "$allowed"))

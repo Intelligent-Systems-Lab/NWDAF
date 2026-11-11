@@ -358,7 +358,7 @@ linters:
       # G4: complexity over 15; replaced by single-message checks.
       - path: ^internal/compat/mlmodeltraining/validation\.go$
         linters: [gocyclo]
-        text: 'of func `(\(\*?\w+\)\.)?(ValidateFLSubscription|validateNotificationShape|validateSubscriptionShape)`'
+        text: 'of func `(\(\*?\w+\)\.)?(validateNotificationShape|validateSubscriptionShape)`'
       # none: complexity over 15; NRF profile builder; no scheduled slice rewrites it.
       - path: ^internal/context/context\.go$
         linters: [gocyclo]
