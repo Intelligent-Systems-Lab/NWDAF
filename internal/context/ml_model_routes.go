@@ -36,10 +36,7 @@ const (
 type MLModelResourceKind string
 
 const (
-	MLModelResourceProvisionSubscription MLModelResourceKind = "ML_MODEL_PROVISION_SUBSCRIPTION"
-	MLModelResourceMonitorRegistration   MLModelResourceKind = "ML_MODEL_MONITOR_REGISTRATION"
-	MLModelResourceMonitorSubscription   MLModelResourceKind = "ML_MODEL_MONITOR_SUBSCRIPTION"
-	MLModelResourceTrainingSubscription  MLModelResourceKind = "ML_MODEL_TRAINING_SUBSCRIPTION"
+	MLModelResourceTrainingSubscription MLModelResourceKind = "ML_MODEL_TRAINING_SUBSCRIPTION"
 )
 
 // MLModelDeletionRecord is the process-local acknowledgement ledger retained

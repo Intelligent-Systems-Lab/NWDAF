@@ -500,13 +500,6 @@ func (p *Processor) HandleDeleteMLModelProvision(
 		p.mlModelMu.Unlock()
 		return nil, mlModelInternalProblem("NWDAF context is unavailable")
 	}
-	if nwdafContext.ConsumeMLModelDeletionRecord(
-		nwdaf_context.MLModelResourceProvisionSubscription,
-		subscriptionID,
-	) {
-		p.mlModelMu.Unlock()
-		return noContentMLModelResponse(), nil
-	}
 	route, found := nwdafContext.GetMLModelProvisionSubscriptionRoute(subscriptionID)
 	if !found {
 		p.mlModelMu.Unlock()
@@ -569,14 +562,7 @@ func (p *Processor) HandleDeleteMLModelProvision(
 		nwdaf_context.MLModelRouteDeleting,
 		revision,
 	) {
-		_, resetDeleted := nwdafContext.GetMLModelDeletionRecord(
-			nwdaf_context.MLModelResourceProvisionSubscription,
-			subscriptionID,
-		)
 		p.mlModelMu.Unlock()
-		if !exists && resetDeleted {
-			return noContentMLModelResponse(), nil
-		}
 		return nil, mlModelUnavailableProblem()
 	}
 	if terminal {
@@ -747,13 +733,6 @@ func (p *Processor) HandleDeleteMLModelMonitorRegistration(
 		p.mlModelMu.Unlock()
 		return nil, mlModelInternalProblem("NWDAF context is unavailable")
 	}
-	if nwdafContext.ConsumeMLModelDeletionRecord(
-		nwdaf_context.MLModelResourceMonitorRegistration,
-		registrationID,
-	) {
-		p.mlModelMu.Unlock()
-		return noContentMLModelResponse(), nil
-	}
 	route, found := nwdafContext.GetMLModelMonitorRegistrationRoute(registrationID)
 	if !found {
 		p.mlModelMu.Unlock()
@@ -816,14 +795,7 @@ func (p *Processor) HandleDeleteMLModelMonitorRegistration(
 		nwdaf_context.MLModelRouteDeleting,
 		revision,
 	) {
-		_, resetDeleted := nwdafContext.GetMLModelDeletionRecord(
-			nwdaf_context.MLModelResourceMonitorRegistration,
-			registrationID,
-		)
 		p.mlModelMu.Unlock()
-		if !exists && resetDeleted {
-			return noContentMLModelResponse(), nil
-		}
 		return nil, mlModelUnavailableProblem()
 	}
 	if terminal {
@@ -1289,13 +1261,6 @@ func (p *Processor) HandleDeleteMLModelMonitorSubscription(
 		p.mlModelMu.Unlock()
 		return nil, mlModelInternalProblem("NWDAF context is unavailable")
 	}
-	if nwdafContext.ConsumeMLModelDeletionRecord(
-		nwdaf_context.MLModelResourceMonitorSubscription,
-		subscriptionID,
-	) {
-		p.mlModelMu.Unlock()
-		return noContentMLModelResponse(), nil
-	}
 	route, found := nwdafContext.GetMLModelMonitorSubscriptionRoute(subscriptionID)
 	if !found {
 		p.mlModelMu.Unlock()
@@ -1358,14 +1323,7 @@ func (p *Processor) HandleDeleteMLModelMonitorSubscription(
 		nwdaf_context.MLModelRouteDeleting,
 		revision,
 	) {
-		_, resetDeleted := nwdafContext.GetMLModelDeletionRecord(
-			nwdaf_context.MLModelResourceMonitorSubscription,
-			subscriptionID,
-		)
 		p.mlModelMu.Unlock()
-		if !exists && resetDeleted {
-			return noContentMLModelResponse(), nil
-		}
 		return nil, mlModelUnavailableProblem()
 	}
 	if terminal {
