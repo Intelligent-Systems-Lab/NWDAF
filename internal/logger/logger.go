@@ -7,18 +7,17 @@ import (
 )
 
 var (
-	Log         *logrus.Logger
-	NfLog       *logrus.Entry
-	MainLog     *logrus.Entry
-	InitLog     *logrus.Entry
-	CfgLog      *logrus.Entry
-	CtxLog      *logrus.Entry
-	SBILog      *logrus.Entry
-	ProcLog     *logrus.Entry
-	ConsLog     *logrus.Entry
-	GinLog      *logrus.Entry
-	NotifierLog *logrus.Entry
-	BackendLog  *logrus.Entry
+	Log        *logrus.Logger
+	NfLog      *logrus.Entry
+	MainLog    *logrus.Entry
+	InitLog    *logrus.Entry
+	CfgLog     *logrus.Entry
+	CtxLog     *logrus.Entry
+	SBILog     *logrus.Entry
+	ProcLog    *logrus.Entry
+	ConsLog    *logrus.Entry
+	GinLog     *logrus.Entry
+	BackendLog *logrus.Entry
 )
 
 func init() {
@@ -38,6 +37,5 @@ func init() {
 	ProcLog = NfLog.WithField(logger_util.FieldCategory, "Proc")
 	ConsLog = NfLog.WithField(logger_util.FieldCategory, "Consumer")
 	GinLog = NfLog.WithField(logger_util.FieldCategory, "GIN")
-	NotifierLog = NfLog.WithField(logger_util.FieldCategory, "Notifier")
 	BackendLog = NfLog.WithField(logger_util.FieldCategory, "Backend")
 }
