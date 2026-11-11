@@ -7,7 +7,3 @@ internal/compat/mlmodeltraining/candidate.go: StripCandidatePatchOperations
 # G3: consumer is rewritten as the single outbound transport; the discovery client cache is only used by tests.
 internal/sbi/consumer/nrf_service.go: NrfService.getNFDiscoveryClient
 internal/sbi/consumer/nrf_service.go: rawDiscoveryCaptureTransport.RoundTrip
-# G2: Forward is the role transport of architecture section 9.3; G1 adds it and G2's role forwarding is its first caller.
-internal/backend/forward.go: Forward
-internal/backend/forward.go: transportProblem
-internal/backend/forward.go: unreachableProblem

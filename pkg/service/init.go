@@ -24,7 +24,6 @@ import (
 	mtlfprocessor "github.com/free5gc/nwdaf/internal/mtlf/processor"
 	"github.com/free5gc/nwdaf/internal/sbi"
 	"github.com/free5gc/nwdaf/internal/sbi/consumer"
-	"github.com/free5gc/nwdaf/internal/sbi/notifier"
 	"github.com/free5gc/nwdaf/internal/sbi/processor"
 	"github.com/free5gc/nwdaf/pkg/app"
 	"github.com/free5gc/nwdaf/pkg/factory"
@@ -122,7 +121,7 @@ func (a *NwdafApp) connectBackends() (*mtlfclient.BackendClient, error) {
 	timeout := a.cfg.GetRequestTimeout()
 	if endpoint, configured := a.cfg.RoleEndpoint(factory.RoleAnLF); configured {
 		client := anlfclient.NewClient(endpoint, timeout)
-		a.processor.SetAnLFBackend(client, client)
+		a.processor.SetAnLFBackend(client)
 	}
 	endpoint, configured := a.cfg.RoleEndpoint(factory.RoleMTLF)
 	if !configured {
@@ -139,7 +138,7 @@ func (a *NwdafApp) connectBackends() (*mtlfclient.BackendClient, error) {
 // legacyBackendRoutes serves the AnLF and MTLF backend routes on the single
 // internal API until the standard internal API replaces them.
 func (a *NwdafApp) legacyBackendRoutes(mtlfClient *mtlfclient.BackendClient) func(gin.IRoutes) {
-	anlfProcessor := anlfprocessor.NewProcessor(notifier.NewReportDispatcher(a.ctx))
+	anlfProcessor := anlfprocessor.NewProcessor()
 	if mtlfClient != nil {
 		anlfProcessor.SetTrainingDataDescriptorRelay(mtlfClient)
 	}

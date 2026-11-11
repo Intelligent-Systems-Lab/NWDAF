@@ -55,16 +55,7 @@ type nwdafApp interface {
 }
 
 type processorAPI interface {
-	HandleCreateSubscription(
-		ctx context.Context,
-		req *models.NnwdafEventsSubscription,
-	) (*models.NnwdafEventsSubscription, string, *models.ProblemDetails)
-	HandleUpdateSubscription(
-		ctx context.Context,
-		subscriptionID string,
-		req *models.NnwdafEventsSubscription,
-	) (*models.NnwdafEventsSubscription, *models.ProblemDetails)
-	HandleDeleteSubscription(subscriptionID string) *models.ProblemDetails
+	ForwardOperation(c *gin.Context, operation processor.Operation, body []byte) *models.ProblemDetails
 	HandleAdrfRetrievalNotify(context.Context, []byte) (*backend.StandardResponse, error)
 }
 

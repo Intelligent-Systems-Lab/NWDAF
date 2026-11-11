@@ -1,7 +1,6 @@
 package sbi
 
 import (
-	"context"
 	"errors"
 	"io"
 	"mime"
@@ -11,27 +10,13 @@ import (
 
 	"github.com/free5gc/nwdaf/internal/backend"
 	wire "github.com/free5gc/nwdaf/internal/compat/mlmodel"
+	"github.com/free5gc/nwdaf/internal/sbi/processor"
 	"github.com/free5gc/nwdaf/internal/util"
 	"github.com/free5gc/openapi"
 	"github.com/free5gc/openapi/models"
 )
 
 const mlModelMonitorServiceName models.ServiceName = "nnwdaf-mlmodelmonitor"
-
-type mlModelProcessor interface {
-	HandleCreateMLModelProvision(context.Context, []byte) (*backend.StandardResponse, *models.ProblemDetails)
-	HandleReplaceMLModelProvision(context.Context, string, []byte) (*backend.StandardResponse, *models.ProblemDetails)
-	HandleDeleteMLModelProvision(context.Context, string) (*backend.StandardResponse, *models.ProblemDetails)
-	HandleCreateMLModelMonitorRegistration(context.Context, []byte) (*backend.StandardResponse, *models.ProblemDetails)
-	HandleDeleteMLModelMonitorRegistration(context.Context, string) (*backend.StandardResponse, *models.ProblemDetails)
-	HandleCreateMLModelMonitorSubscription(context.Context, []byte) (*backend.StandardResponse, *models.ProblemDetails)
-	HandleReplaceMLModelMonitorSubscription(
-		context.Context,
-		string,
-		[]byte,
-	) (*backend.StandardResponse, *models.ProblemDetails)
-	HandleDeleteMLModelMonitorSubscription(context.Context, string) (*backend.StandardResponse, *models.ProblemDetails)
-}
 
 func (s *Server) getMLModelProvisionRoutes() []Route {
 	return []Route{
@@ -76,128 +61,71 @@ func (s *Server) getMLModelMonitorRoutes() []Route {
 }
 
 func (s *Server) HandleCreateMLModelProvision(c *gin.Context) {
-	body, ok := s.readMLModelBody(c, func(body []byte) error {
-		_, err := wire.ParseMLModelProvisionSubscription(body)
-		return err
-	})
-	if !ok {
-		return
-	}
-	processor, ok := s.processor.(mlModelProcessor)
-	if !ok {
-		writeMLModelUnavailable(c)
-		return
-	}
-	response, problem := processor.HandleCreateMLModelProvision(c.Request.Context(), body)
-	writeMLModelResponse(c, response, problem)
+	s.forwardWithBody(c, processor.ProvisionSubscribe, "application/json",
+		checkBody(wire.ParseMLModelProvisionSubscription), nil)
 }
 
 func (s *Server) HandleReplaceMLModelProvision(c *gin.Context) {
-	body, ok := s.readMLModelBody(c, func(body []byte) error {
-		_, err := wire.ParseMLModelProvisionSubscription(body)
-		return err
-	})
-	if !ok {
-		return
-	}
-	processor, ok := s.processor.(mlModelProcessor)
-	if !ok {
-		writeMLModelUnavailable(c)
-		return
-	}
-	response, problem := processor.HandleReplaceMLModelProvision(
-		c.Request.Context(), c.Param("subscriptionId"), body,
-	)
-	writeMLModelResponse(c, response, problem)
+	s.forwardWithBody(c, processor.ProvisionUpdate, "application/json",
+		checkBody(wire.ParseMLModelProvisionSubscription), nil)
 }
 
 func (s *Server) HandleDeleteMLModelProvision(c *gin.Context) {
-	processor, ok := s.processor.(mlModelProcessor)
-	if !ok {
-		writeMLModelUnavailable(c)
-		return
-	}
-	response, problem := processor.HandleDeleteMLModelProvision(
-		c.Request.Context(), c.Param("subscriptionId"),
-	)
-	writeMLModelResponse(c, response, problem)
+	s.forward(c, processor.ProvisionUnsubscribe, nil)
 }
 
 func (s *Server) HandleCreateMLModelMonitorRegistration(c *gin.Context) {
-	body, ok := s.readMLModelBody(c, func(body []byte) error {
-		_, err := wire.ParseMLModelMonitorRegistration(body)
-		return err
-	})
-	if !ok {
-		return
-	}
-	processor, ok := s.processor.(mlModelProcessor)
-	if !ok {
-		writeMLModelUnavailable(c)
-		return
-	}
-	response, problem := processor.HandleCreateMLModelMonitorRegistration(c.Request.Context(), body)
-	writeMLModelResponse(c, response, problem)
+	s.forwardWithBody(c, processor.MonitorRegister, "application/json",
+		checkBody(wire.ParseMLModelMonitorRegistration), nil)
 }
 
 func (s *Server) HandleDeleteMLModelMonitorRegistration(c *gin.Context) {
-	processor, ok := s.processor.(mlModelProcessor)
-	if !ok {
-		writeMLModelUnavailable(c)
-		return
-	}
-	response, problem := processor.HandleDeleteMLModelMonitorRegistration(
-		c.Request.Context(), c.Param("registrationId"),
-	)
-	writeMLModelResponse(c, response, problem)
+	s.forward(c, processor.MonitorDeregister, nil)
 }
 
 func (s *Server) HandleCreateMLModelMonitorSubscription(c *gin.Context) {
-	body, ok := s.readMLModelBody(c, func(body []byte) error {
-		_, err := wire.ParseMLModelMonitorSubscription(body)
-		return err
-	})
-	if !ok {
-		return
-	}
-	processor, ok := s.processor.(mlModelProcessor)
-	if !ok {
-		writeMLModelUnavailable(c)
-		return
-	}
-	response, problem := processor.HandleCreateMLModelMonitorSubscription(c.Request.Context(), body)
-	writeMLModelResponse(c, response, problem)
+	s.forwardWithBody(c, processor.MonitorSubscribe, "application/json",
+		checkBody(wire.ParseMLModelMonitorSubscription), nil)
 }
 
 func (s *Server) HandleReplaceMLModelMonitorSubscription(c *gin.Context) {
-	body, ok := s.readMLModelBody(c, func(body []byte) error {
-		_, err := wire.ParseMLModelMonitorSubscription(body)
-		return err
-	})
-	if !ok {
-		return
-	}
-	processor, ok := s.processor.(mlModelProcessor)
-	if !ok {
-		writeMLModelUnavailable(c)
-		return
-	}
-	response, problem := processor.HandleReplaceMLModelMonitorSubscription(
-		c.Request.Context(), c.Param("subscriptionId"), body,
-	)
-	writeMLModelResponse(c, response, problem)
+	s.forwardWithBody(c, processor.MonitorUpdate, "application/json",
+		checkBody(wire.ParseMLModelMonitorSubscription), nil)
 }
 
 func (s *Server) HandleDeleteMLModelMonitorSubscription(c *gin.Context) {
-	processor, ok := s.processor.(mlModelProcessor)
+	s.forward(c, processor.MonitorUnsubscribe, nil)
+}
+
+// checkBody adapts a compat parser to the body check of an operation.
+func checkBody[T any](parse func([]byte) (T, error)) func([]byte) error {
+	return func(body []byte) error {
+		_, err := parse(body)
+		return err
+	}
+}
+
+// forwardWithBody reads and checks the request body, then forwards it.
+func (s *Server) forwardWithBody(
+	c *gin.Context,
+	operation processor.Operation,
+	mediaType string,
+	check func([]byte) error,
+	checkProblem func(error) *models.ProblemDetails,
+) {
+	body, ok := s.readMLModelBodyWithMediaTypeAndProblem(c, mediaType, check, checkProblem)
 	if !ok {
-		writeMLModelUnavailable(c)
 		return
 	}
-	response, problem := processor.HandleDeleteMLModelMonitorSubscription(
-		c.Request.Context(), c.Param("subscriptionId"),
-	)
-	writeMLModelResponse(c, response, problem)
+	s.forward(c, operation, body)
+}
+
+// forward hands an external request to the processor, which writes the
+// backend response; a problem the processor returns is written here.
+func (s *Server) forward(c *gin.Context, operation processor.Operation, body []byte) {
+	if problem := s.processor.ForwardOperation(c, operation, body); problem != nil {
+		util.GinProblemJson(c, problem)
+	}
 }
 
 func (s *Server) readMLModelBody(c *gin.Context, validate func([]byte) error) ([]byte, bool) {

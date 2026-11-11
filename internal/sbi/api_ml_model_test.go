@@ -10,92 +10,30 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/free5gc/nwdaf/internal/backend"
+	"github.com/free5gc/nwdaf/internal/sbi/processor"
 	"github.com/free5gc/nwdaf/internal/util"
 	"github.com/free5gc/openapi/models"
 )
 
+// apiMLModelProcessorStub records the operation and body a handler forwards.
 type apiMLModelProcessorStub struct {
-	body     []byte
-	resource string
-	response *backend.StandardResponse
-	problem  *models.ProblemDetails
+	called    bool
+	operation processor.Operation
+	body      []byte
+	problem   *models.ProblemDetails
 }
 
-func (*apiMLModelProcessorStub) HandleCreateSubscription(
-	context.Context, *models.NnwdafEventsSubscription,
-) (*models.NnwdafEventsSubscription, string, *models.ProblemDetails) {
-	return nil, "", nil
+func (s *apiMLModelProcessorStub) ForwardOperation(
+	_ *gin.Context, operation processor.Operation, body []byte,
+) *models.ProblemDetails {
+	s.called, s.operation, s.body = true, operation, append([]byte(nil), body...)
+	return s.problem
 }
 
-func (*apiMLModelProcessorStub) HandleUpdateSubscription(
-	context.Context, string, *models.NnwdafEventsSubscription,
-) (*models.NnwdafEventsSubscription, *models.ProblemDetails) {
-	return nil, nil
-}
-
-func (*apiMLModelProcessorStub) HandleDeleteSubscription(string) *models.ProblemDetails { return nil }
 func (*apiMLModelProcessorStub) HandleAdrfRetrievalNotify(
 	context.Context, []byte,
 ) (*backend.StandardResponse, error) {
 	return &backend.StandardResponse{StatusCode: http.StatusNoContent}, nil
-}
-
-func (s *apiMLModelProcessorStub) HandleCreateMLModelProvision(
-	_ context.Context, body []byte,
-) (*backend.StandardResponse, *models.ProblemDetails) {
-	s.body = append([]byte(nil), body...)
-	return s.response, s.problem
-}
-
-func (s *apiMLModelProcessorStub) HandleReplaceMLModelProvision(
-	_ context.Context, resource string, body []byte,
-) (*backend.StandardResponse, *models.ProblemDetails) {
-	s.resource = resource
-	s.body = append([]byte(nil), body...)
-	return s.response, s.problem
-}
-
-func (s *apiMLModelProcessorStub) HandleDeleteMLModelProvision(
-	_ context.Context, resource string,
-) (*backend.StandardResponse, *models.ProblemDetails) {
-	s.resource = resource
-	return s.response, s.problem
-}
-
-func (s *apiMLModelProcessorStub) HandleCreateMLModelMonitorRegistration(
-	_ context.Context, body []byte,
-) (*backend.StandardResponse, *models.ProblemDetails) {
-	s.body = append([]byte(nil), body...)
-	return s.response, s.problem
-}
-
-func (s *apiMLModelProcessorStub) HandleDeleteMLModelMonitorRegistration(
-	_ context.Context, resource string,
-) (*backend.StandardResponse, *models.ProblemDetails) {
-	s.resource = resource
-	return s.response, s.problem
-}
-
-func (s *apiMLModelProcessorStub) HandleCreateMLModelMonitorSubscription(
-	_ context.Context, body []byte,
-) (*backend.StandardResponse, *models.ProblemDetails) {
-	s.body = append([]byte(nil), body...)
-	return s.response, s.problem
-}
-
-func (s *apiMLModelProcessorStub) HandleReplaceMLModelMonitorSubscription(
-	_ context.Context, resource string, body []byte,
-) (*backend.StandardResponse, *models.ProblemDetails) {
-	s.resource = resource
-	s.body = append([]byte(nil), body...)
-	return s.response, s.problem
-}
-
-func (s *apiMLModelProcessorStub) HandleDeleteMLModelMonitorSubscription(
-	_ context.Context, resource string,
-) (*backend.StandardResponse, *models.ProblemDetails) {
-	s.resource = resource
-	return s.response, s.problem
 }
 
 func TestMLModelRouteMatricesMatchRelease18Methods(t *testing.T) {
@@ -129,37 +67,92 @@ func TestMLModelRouteMatricesMatchRelease18Methods(t *testing.T) {
 	})
 }
 
-func TestMLModelCreateHandlerPreservesRawBodyAndResponse(t *testing.T) {
-	ginMode := gin.Mode()
-	gin.SetMode(gin.TestMode)
-	t.Cleanup(func() { gin.SetMode(ginMode) })
+const (
+	apiProvisionBody = `{"mLEventSubscs":[{"mLEvent":"UE_COMMUNICATION","mLEventFilter":{}}],` +
+		`"notifUri":"http://consumer.example/callback","futureField":{"release":18}}`
+	apiRegistrationBody = `{"modelId":7,"consumerId":"44444444-4444-4444-8444-444444444444"}`
+	apiMonitorBody      = `{"modelIds":[1],"notificationUri":"http://consumer.example/callback",` +
+		`"notifCorrId":"corr-1"}`
+)
 
-	body := `{
-		"mLEventSubscs":[{"mLEvent":"UE_COMMUNICATION","mLEventFilter":{}}],
-		"notifUri":"http://consumer.example/callback",
-		"futureField":{"release":18}
-	}`
-	stub := &apiMLModelProcessorStub{response: &backend.StandardResponse{
-		StatusCode: http.StatusCreated,
-		Location:   "http://nwdaf.example/nnwdaf-mlmodelprovision/v1/subscriptions/sub-1",
-		Body:       []byte(body),
-	}}
-	recorder := httptest.NewRecorder()
-	ginContext, _ := gin.CreateTestContext(recorder)
-	ginContext.Request = httptest.NewRequestWithContext(
-		t.Context(),
-		http.MethodPost,
-		"/subscriptions",
-		strings.NewReader(body),
-	)
-	ginContext.Request.Header.Set("Content-Type", "application/json; charset=utf-8")
-	(&Server{processor: stub}).HandleCreateMLModelProvision(ginContext)
-	if recorder.Code != http.StatusCreated || recorder.Header().Get("Location") == "" ||
-		!strings.Contains(recorder.Body.String(), "futureField") {
-		t.Fatalf("status=%d Location=%q body=%s", recorder.Code, recorder.Header().Get("Location"), recorder.Body.String())
+// Each handler forwards the request body as received under its operation;
+// the operation decides the role (processor tests cover the role mapping).
+func TestMLModelHandlersForwardTheirOperation(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	tests := []struct {
+		name      string
+		method    string
+		body      string
+		mediaType string
+		handle    func(*Server, *gin.Context)
+		want      processor.Operation
+	}{
+		{
+			"provision create", http.MethodPost, apiProvisionBody, "application/json",
+			(*Server).HandleCreateMLModelProvision, processor.ProvisionSubscribe,
+		},
+		{
+			"provision replace", http.MethodPut, apiProvisionBody, "application/json",
+			(*Server).HandleReplaceMLModelProvision, processor.ProvisionUpdate,
+		},
+		{
+			"provision delete", http.MethodDelete, "", "",
+			(*Server).HandleDeleteMLModelProvision, processor.ProvisionUnsubscribe,
+		},
+		{
+			"monitor register", http.MethodPost, apiRegistrationBody, "application/json",
+			(*Server).HandleCreateMLModelMonitorRegistration, processor.MonitorRegister,
+		},
+		{
+			"monitor deregister", http.MethodDelete, "", "",
+			(*Server).HandleDeleteMLModelMonitorRegistration, processor.MonitorDeregister,
+		},
+		{
+			"monitor subscribe", http.MethodPost, apiMonitorBody, "application/json; charset=utf-8",
+			(*Server).HandleCreateMLModelMonitorSubscription, processor.MonitorSubscribe,
+		},
+		{
+			"monitor replace", http.MethodPut, apiMonitorBody, "application/json",
+			(*Server).HandleReplaceMLModelMonitorSubscription, processor.MonitorUpdate,
+		},
+		{
+			"monitor unsubscribe", http.MethodDelete, "", "",
+			(*Server).HandleDeleteMLModelMonitorSubscription, processor.MonitorUnsubscribe,
+		},
+		{
+			"training create", http.MethodPost, apiCandidateTrainingBody(), "application/json",
+			(*Server).HandleCreateMLModelTraining, processor.TrainingSubscribe,
+		},
+		{
+			"training replace", http.MethodPut, apiCandidateTrainingBody(), "application/json",
+			(*Server).HandleReplaceMLModelTraining, processor.TrainingUpdate,
+		},
+		{
+			"training patch", http.MethodPatch, `{"flTopology":{"policy":{}}}`, "application/merge-patch+json",
+			(*Server).HandlePatchMLModelTraining, processor.TrainingModify,
+		},
+		{
+			"training delete", http.MethodDelete, "", "",
+			(*Server).HandleDeleteMLModelTraining, processor.TrainingUnsubscribe,
+		},
 	}
-	if string(stub.body) != body {
-		t.Fatalf("forwarded body = %s", stub.body)
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			stub := &apiMLModelProcessorStub{}
+			recorder := httptest.NewRecorder()
+			ginContext, _ := gin.CreateTestContext(recorder)
+			ginContext.Request = httptest.NewRequestWithContext(
+				t.Context(), test.method, "/subscriptions/sub-1", strings.NewReader(test.body),
+			)
+			if test.mediaType != "" {
+				ginContext.Request.Header.Set("Content-Type", test.mediaType)
+			}
+			test.handle(&Server{processor: stub}, ginContext)
+			if !stub.called || stub.operation != test.want || string(stub.body) != test.body {
+				t.Fatalf("forwarded=%v operation=%d body=%s; response %d %s",
+					stub.called, stub.operation, stub.body, recorder.Code, recorder.Body)
+			}
+		})
 	}
 }
 
@@ -197,55 +190,31 @@ func TestMLModelHandlersValidateMediaTypeSizeAndMandatoryFields(t *testing.T) {
 			if test.contentType != "" {
 				ginContext.Request.Header.Set("Content-Type", test.contentType)
 			}
-			(&Server{processor: &apiMLModelProcessorStub{}}).HandleCreateMLModelMonitorSubscription(ginContext)
+			stub := &apiMLModelProcessorStub{}
+			(&Server{processor: stub}).HandleCreateMLModelMonitorSubscription(ginContext)
 			ginContext.Writer.WriteHeaderNow()
 			if recorder.Code != test.wantStatus {
 				t.Fatalf("status=%d want=%d body=%s", recorder.Code, test.wantStatus, recorder.Body.String())
 			}
-			if recorder.Header().Get("Content-Type") != util.ProblemJSONContentType {
-				t.Fatalf("Content-Type=%q", recorder.Header().Get("Content-Type"))
+			if recorder.Header().Get("Content-Type") != util.ProblemJSONContentType || stub.called {
+				t.Fatalf("Content-Type=%q forwarded=%v", recorder.Header().Get("Content-Type"), stub.called)
 			}
 		})
 	}
 }
 
-func TestMLModelHandlerWritesProblemDetailsAndNoContent(t *testing.T) {
+func TestMLModelHandlerWritesProcessorProblemDetails(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	t.Run("ProblemDetails", func(t *testing.T) {
-		stub := &apiMLModelProcessorStub{problem: &models.ProblemDetails{
-			Status: http.StatusServiceUnavailable,
-			Title:  http.StatusText(http.StatusServiceUnavailable),
-		}}
-		recorder := httptest.NewRecorder()
-		ginContext, _ := gin.CreateTestContext(recorder)
-		ginContext.Params = gin.Params{{Key: "registrationId", Value: "reg-1"}}
-		ginContext.Request = httptest.NewRequestWithContext(
-			t.Context(),
-			http.MethodDelete,
-			"/registrations/reg-1",
-			nil,
-		)
-		(&Server{processor: stub}).HandleDeleteMLModelMonitorRegistration(ginContext)
-		if recorder.Code != http.StatusServiceUnavailable ||
-			recorder.Header().Get("Content-Type") != util.ProblemJSONContentType {
-			t.Fatalf("status=%d Content-Type=%q", recorder.Code, recorder.Header().Get("Content-Type"))
-		}
-	})
-	t.Run("No Content", func(t *testing.T) {
-		stub := &apiMLModelProcessorStub{response: &backend.StandardResponse{StatusCode: http.StatusNoContent}}
-		recorder := httptest.NewRecorder()
-		ginContext, _ := gin.CreateTestContext(recorder)
-		ginContext.Params = gin.Params{{Key: "subscriptionId", Value: "sub-1"}}
-		ginContext.Request = httptest.NewRequestWithContext(
-			t.Context(),
-			http.MethodDelete,
-			"/subscriptions/sub-1",
-			nil,
-		)
-		(&Server{processor: stub}).HandleDeleteMLModelProvision(ginContext)
-		ginContext.Writer.WriteHeaderNow()
-		if recorder.Code != http.StatusNoContent || recorder.Body.Len() != 0 || stub.resource != "sub-1" {
-			t.Fatalf("status=%d body=%s resource=%q", recorder.Code, recorder.Body.String(), stub.resource)
-		}
-	})
+	stub := &apiMLModelProcessorStub{problem: &models.ProblemDetails{
+		Status: http.StatusNotImplemented,
+		Title:  http.StatusText(http.StatusNotImplemented),
+	}}
+	recorder := httptest.NewRecorder()
+	ginContext, _ := gin.CreateTestContext(recorder)
+	ginContext.Request = httptest.NewRequestWithContext(t.Context(), http.MethodDelete, "/registrations/reg-1", nil)
+	(&Server{processor: stub}).HandleDeleteMLModelMonitorRegistration(ginContext)
+	if recorder.Code != http.StatusNotImplemented ||
+		recorder.Header().Get("Content-Type") != util.ProblemJSONContentType {
+		t.Fatalf("status=%d Content-Type=%q", recorder.Code, recorder.Header().Get("Content-Type"))
+	}
 }

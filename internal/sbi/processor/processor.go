@@ -10,25 +10,11 @@ import (
 	"github.com/free5gc/nwdaf/internal/logger"
 	"github.com/free5gc/nwdaf/pkg/app"
 	"github.com/free5gc/nwdaf/pkg/factory"
-	"github.com/free5gc/openapi/models"
 )
 
 type NwdafApp interface {
 	app.App
 	CancelContext() context.Context
-}
-
-type eventsSubscriptionBackend interface {
-	CreateEventsSubscription(
-		context.Context,
-		*models.NnwdafEventsSubscription,
-	) (*models.NnwdafEventsSubscription, string, error)
-	ReplaceEventsSubscription(
-		context.Context,
-		string,
-		*models.NnwdafEventsSubscription,
-	) (*models.NnwdafEventsSubscription, error)
-	DeleteEventsSubscription(context.Context, string) error
 }
 
 type mtlfMLModelBackend interface {
@@ -85,9 +71,7 @@ type mlModelPeerConsumer interface {
 }
 
 type Processor struct {
-	nwdaf         NwdafApp
-	eventsBackend eventsSubscriptionBackend
-	eventsMu      sync.Mutex
+	nwdaf NwdafApp
 	// mlModelMu protects only in-memory ML model route transitions. Peer,
 	// backend, and callback I/O must run after releasing it.
 	mlModelMu                sync.Mutex
@@ -126,11 +110,7 @@ func (p *Processor) SetMLModelPeerConsumer(consumer mlModelPeerConsumer) {
 }
 
 // SetAnLFBackend is called only when the AnLF role is configured.
-func (p *Processor) SetAnLFBackend(
-	eventsBackend eventsSubscriptionBackend,
-	mlModelBackend anlfMLModelBackend,
-) {
-	p.eventsBackend = eventsBackend
+func (p *Processor) SetAnLFBackend(mlModelBackend anlfMLModelBackend) {
 	p.anlfMLModelBackend = mlModelBackend
 }
 

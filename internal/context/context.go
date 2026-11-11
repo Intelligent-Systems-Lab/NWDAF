@@ -41,7 +41,6 @@ func InitWithNFInstanceID(nfInstanceID string) {
 		mlModelProvisionServiceInstanceID: uuid.New().String(),
 		mlModelMonitorServiceInstanceID:   uuid.New().String(),
 		mlModelTrainingServiceInstanceID:  uuid.New().String(),
-		analyticsRoutes:                   make(map[string]AnalyticsSubscriptionRoute),
 		smfPeerRoutes:                     make(map[string]SmfPeerResourceRoute),
 		mlModelProvisionRoutes:            make(map[string]MLModelProvisionSubscriptionRoute),
 		mlModelRegistrationRoutes:         make(map[string]MLModelMonitorRegistrationRoute),
@@ -74,8 +73,6 @@ type NWDAFContext struct {
 	oauth2Required                    bool
 	heartBeatTimer                    int32
 
-	mu                           sync.RWMutex
-	analyticsRoutes              map[string]AnalyticsSubscriptionRoute
 	smfPeerMu                    sync.RWMutex
 	smfPeerRoutes                map[string]SmfPeerResourceRoute
 	mlModelRouteMu               sync.RWMutex
@@ -174,61 +171,6 @@ func smfPeerResourceRouteKey(targetAPIBaseURI string, id string) string {
 		return ""
 	}
 	return targetAPIBaseURI + "\x00" + id
-}
-
-type AnalyticsSubscriptionRoute struct {
-	SubscriptionID          string
-	ExternalNotificationURI string
-	AcceptedSubscription    models.NnwdafEventsSubscription
-}
-
-func (c *NWDAFContext) AddAnalyticsSubscriptionRoute(route AnalyticsSubscriptionRoute) bool {
-	if c == nil || route.SubscriptionID == "" {
-		return false
-	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if _, exists := c.analyticsRoutes[route.SubscriptionID]; exists {
-		return false
-	}
-	c.analyticsRoutes[route.SubscriptionID] = route
-	return true
-}
-
-func (c *NWDAFContext) UpdateAnalyticsSubscriptionRoute(route AnalyticsSubscriptionRoute) bool {
-	if c == nil || route.SubscriptionID == "" {
-		return false
-	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if _, exists := c.analyticsRoutes[route.SubscriptionID]; !exists {
-		return false
-	}
-	c.analyticsRoutes[route.SubscriptionID] = route
-	return true
-}
-
-func (c *NWDAFContext) GetAnalyticsSubscriptionRoute(id string) (AnalyticsSubscriptionRoute, bool) {
-	if c == nil {
-		return AnalyticsSubscriptionRoute{}, false
-	}
-	c.mu.RLock()
-	defer c.mu.RUnlock()
-	route, exists := c.analyticsRoutes[id]
-	return route, exists
-}
-
-func (c *NWDAFContext) DeleteAnalyticsSubscriptionRoute(id string) bool {
-	if c == nil {
-		return false
-	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if _, exists := c.analyticsRoutes[id]; !exists {
-		return false
-	}
-	delete(c.analyticsRoutes, id)
-	return true
 }
 
 type NFRegistrationState struct {

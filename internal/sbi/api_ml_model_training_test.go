@@ -1,7 +1,6 @@
 package sbi
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -10,77 +9,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/free5gc/nwdaf/internal/backend"
 	"github.com/free5gc/nwdaf/internal/util"
 	"github.com/free5gc/openapi/models"
 )
-
-type apiMLModelTrainingProcessorStub struct {
-	*apiMLModelProcessorStub
-	body     []byte
-	resource string
-	response *backend.StandardResponse
-	problem  *models.ProblemDetails
-}
-
-func (s *apiMLModelTrainingProcessorStub) HandleCreateMLModelTraining(
-	_ context.Context,
-	body []byte,
-) (*backend.StandardResponse, *models.ProblemDetails) {
-	s.body = append([]byte(nil), body...)
-	return s.response, s.problem
-}
-
-func (s *apiMLModelTrainingProcessorStub) HandleReplaceMLModelTraining(
-	_ context.Context,
-	resource string,
-	body []byte,
-) (*backend.StandardResponse, *models.ProblemDetails) {
-	s.resource = resource
-	s.body = append([]byte(nil), body...)
-	return s.response, s.problem
-}
-
-func (s *apiMLModelTrainingProcessorStub) HandlePatchMLModelTraining(
-	_ context.Context,
-	resource string,
-	body []byte,
-) (*backend.StandardResponse, *models.ProblemDetails) {
-	s.resource = resource
-	s.body = append([]byte(nil), body...)
-	return s.response, s.problem
-}
-
-func (s *apiMLModelTrainingProcessorStub) HandleDeleteMLModelTraining(
-	_ context.Context,
-	resource string,
-) (*backend.StandardResponse, *models.ProblemDetails) {
-	s.resource = resource
-	return s.response, s.problem
-}
-
-func TestMLModelTrainingHandlerPreservesCandidateBody(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-	body := apiCandidateTrainingBody()
-	stub := &apiMLModelTrainingProcessorStub{response: &backend.StandardResponse{
-		StatusCode:  http.StatusCreated,
-		Location:    "http://nwdaf.example/nnwdaf-mlmodeltraining/v1/subscriptions/sub-1",
-		ContentType: "application/json",
-		Body:        []byte(body),
-	}}
-	recorder, ginContext := newTrainingHandlerContext(
-		t, http.MethodPost, "/subscriptions", "application/json", body,
-	)
-	(&Server{processor: stub}).HandleCreateMLModelTraining(ginContext)
-
-	if recorder.Code != http.StatusCreated || recorder.Header().Get("Location") == "" ||
-		string(stub.body) != body || !strings.Contains(recorder.Body.String(), "flTopology") {
-		t.Fatalf(
-			"status=%d Location=%q forwarded=%s body=%s",
-			recorder.Code, recorder.Header().Get("Location"), stub.body, recorder.Body.String(),
-		)
-	}
-}
 
 func TestMLModelTrainingHandlersPreserveCandidateInvalidPaths(t *testing.T) {
 	gin.SetMode(gin.TestMode)
@@ -124,7 +55,7 @@ func TestMLModelTrainingHandlersPreserveCandidateInvalidPaths(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			stub := &apiMLModelTrainingProcessorStub{}
+			stub := &apiMLModelProcessorStub{}
 			recorder, ginContext := newTrainingHandlerContext(
 				t, test.method, "/subscriptions/sub-1", test.mediaType, test.body,
 			)

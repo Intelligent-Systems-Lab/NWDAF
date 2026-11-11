@@ -66,8 +66,7 @@ func NewServer(processor any, mlModel mlModelGateway) *Server {
 }
 
 func (s *Server) AddRoutes(router gin.IRoutes) {
-	routes := s.eventsSubscriptionNotificationRoutes()
-	routes = append(routes, s.trainingDataDescriptorRoutes()...)
+	routes := s.trainingDataDescriptorRoutes()
 	routes = append(routes, s.anlfMLModelRoutes()...)
 	applyRoutes(router, routes)
 }

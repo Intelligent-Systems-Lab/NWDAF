@@ -23,18 +23,6 @@ const (
 	mlModelMonitorCallbackPath   = "/internal/v1/ml-model-monitor/notifications"
 )
 
-func (p *Processor) HandleCreateMLModelProvision(
-	requestContext context.Context,
-	body []byte,
-) (*backend.StandardResponse, *models.ProblemDetails) {
-	return p.handleCreateMLModelProvision(
-		requestContext,
-		body,
-		nwdaf_context.MLModelRoutePartyExternal,
-		nwdaf_context.MLModelRoutePartyExternal,
-	)
-}
-
 func (p *Processor) HandleCreateMLModelProvisionFromBackend(
 	requestContext context.Context,
 	body []byte,
@@ -614,17 +602,6 @@ func (p *Processor) HandleDeleteMLModelProvision(
 	return nil, mlModelBadGatewayProblem("ML Model Provision destination returned an invalid delete response")
 }
 
-func (p *Processor) HandleCreateMLModelMonitorRegistration(
-	requestContext context.Context,
-	body []byte,
-) (*backend.StandardResponse, *models.ProblemDetails) {
-	return p.handleCreateMLModelMonitorRegistration(
-		requestContext,
-		body,
-		nwdaf_context.MLModelRoutePartyExternal,
-	)
-}
-
 func (p *Processor) HandleCreateMLModelMonitorRegistrationFromBackend(
 	requestContext context.Context,
 	body []byte,
@@ -870,18 +847,6 @@ func (p *Processor) HandleDeleteMLModelMonitorRegistration(
 		return nil, mlModelBackendProblem(operationErr)
 	}
 	return nil, mlModelBadGatewayProblem("ML Model Monitor registration destination returned an invalid delete response")
-}
-
-func (p *Processor) HandleCreateMLModelMonitorSubscription(
-	requestContext context.Context,
-	body []byte,
-) (*backend.StandardResponse, *models.ProblemDetails) {
-	return p.handleCreateMLModelMonitorSubscription(
-		requestContext,
-		body,
-		nwdaf_context.MLModelRoutePartyExternal,
-		"",
-	)
 }
 
 func (p *Processor) HandleCreateMLModelMonitorSubscriptionFromBackend(

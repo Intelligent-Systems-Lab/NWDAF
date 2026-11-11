@@ -5,9 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -264,7 +262,7 @@ func (s *crossNodeMLModelPeerConsumer) DeletePeerMLModelMonitorSubscription(
 }
 
 type isolatedMLModelTestApp struct {
-	*subscriptionTestApp
+	*testApp
 	nwdafContext *nwdaf_context.NWDAFContext
 }
 
@@ -508,7 +506,7 @@ func newMLModelProcessorTestSubject() (
 	*anlfMLModelBackendStub,
 ) {
 	ctx := setupTestContext()
-	app := &subscriptionTestApp{
+	app := &testApp{
 		ctx: context.Background(),
 		cfg: &factory.Config{Configuration: &factory.Configuration{
 			Sbi:     &factory.Sbi{Scheme: "http", RegisterIPv4: "192.0.2.10", Port: 8080},
@@ -519,63 +517,8 @@ func newMLModelProcessorTestSubject() (
 	anlfBackend := &anlfMLModelBackendStub{}
 	processor := &Processor{nwdaf: app}
 	processor.SetMTLFBackend(mtlfBackend)
-	processor.SetAnLFBackend(nil, anlfBackend)
+	processor.SetAnLFBackend(anlfBackend)
 	return processor, ctx, mtlfBackend, anlfBackend
-}
-
-func TestMLModelProvisionRoutingPreservesUnknownFieldsAndExternalURI(t *testing.T) {
-	processor, ctx, mtlfBackend, _ := newMLModelProcessorTestSubject()
-	body := []byte(`{
-		"mLEventSubscs":[{"mLEvent":"UE_COMMUNICATION","mLEventFilter":{},"futureNested":true}],
-		"notifUri":"http://consumer.example/provision",
-		"notifCorreId":"corr-1",
-		"futureTopLevel":{"release":18}
-	}`)
-	response, problem := processor.HandleCreateMLModelProvision(context.Background(), body)
-	if problem != nil {
-		t.Fatalf("HandleCreateMLModelProvision() problem = %+v", problem)
-	}
-	localProvisionID, err := backend.ResourceIDFromLocation(response.Location)
-	if err != nil || response.StatusCode != http.StatusCreated || localProvisionID == testProvisionID {
-		t.Fatalf("response = %+v", response)
-	}
-	if strings.Contains(string(mtlfBackend.provisionBody), "consumer.example") ||
-		!strings.Contains(string(mtlfBackend.provisionBody), "192.0.2.21:8091") {
-		t.Fatalf("backend body did not internalize callback URI: %s", mtlfBackend.provisionBody)
-	}
-	if !strings.Contains(string(response.Body), "consumer.example") ||
-		!strings.Contains(string(response.Body), "futureTopLevel") {
-		t.Fatalf("external response lost URI or unknown field: %s", response.Body)
-	}
-	route, found := ctx.GetMLModelProvisionSubscriptionRoute(localProvisionID)
-	if !found || route.DestinationNotificationURI != "http://consumer.example/provision" ||
-		route.PeerRoute.BackendResourceID != testProvisionID ||
-		!strings.Contains(string(route.BackendRepresentation), "192.0.2.21:8091") {
-		t.Fatalf("route = %+v found=%v", route, found)
-	}
-
-	replacement := []byte(`{
-		"mLEventSubscs":[{"mLEvent":"UE_COMMUNICATION","mLEventFilter":{}}],
-		"notifUri":"http://consumer.example/replaced"
-	}`)
-	response, problem = processor.HandleReplaceMLModelProvision(
-		context.Background(), localProvisionID, replacement,
-	)
-	if problem != nil || response.StatusCode != http.StatusNoContent || len(response.Body) != 0 {
-		t.Fatalf("replace response=%+v problem=%+v", response, problem)
-	}
-	route, _ = ctx.GetMLModelProvisionSubscriptionRoute(localProvisionID)
-	if route.DestinationNotificationURI != "http://consumer.example/replaced" {
-		t.Fatalf("updated route = %+v", route)
-	}
-
-	response, problem = processor.HandleDeleteMLModelProvision(context.Background(), localProvisionID)
-	if problem != nil || response.StatusCode != http.StatusNoContent || mtlfBackend.deletedProvision != testProvisionID {
-		t.Fatalf("delete response=%+v problem=%+v backend=%+v", response, problem, mtlfBackend)
-	}
-	if _, found = ctx.GetMLModelProvisionSubscriptionRoute(localProvisionID); found {
-		t.Fatal("provision route remains after delete")
-	}
 }
 
 func TestMLModelProvisionBackendInitiatorAndNotificationRouting(t *testing.T) {
@@ -657,107 +600,6 @@ func TestMLModelProvisionBackendInitiatorAndNotificationRouting(t *testing.T) {
 	}
 }
 
-func TestMLModelProvisionNotificationReachesExternalURI(t *testing.T) {
-	delivered := make(chan []byte, 1)
-	server := httptest.NewServer(http.HandlerFunc(func(
-		response http.ResponseWriter,
-		request *http.Request,
-	) {
-		body, err := io.ReadAll(request.Body)
-		if err != nil {
-			t.Errorf("read callback: %v", err)
-		}
-		delivered <- body
-		response.WriteHeader(http.StatusNoContent)
-	}))
-	defer server.Close()
-
-	processor, ctx, mtlfBackend, anlfBackend := newMLModelProcessorTestSubject()
-	_ = ctx
-	_ = mtlfBackend
-	_ = anlfBackend
-	processor.SetMLModelHTTPClient(server.Client())
-	createBody := []byte(`{
-		"mLEventSubscs":[{"mLEvent":"UE_COMMUNICATION","mLEventFilter":{}}],
-		"notifUri":"` + server.URL + `",
-		"notifCorreId":"corr-external"
-	}`)
-	created, problem := processor.HandleCreateMLModelProvision(
-		context.Background(),
-		createBody,
-	)
-	if problem != nil {
-		t.Fatal(problem)
-	}
-	localProvisionID, err := backend.ResourceIDFromLocation(created.Location)
-	if err != nil {
-		t.Fatal(err)
-	}
-	notification := []byte(`[{
-		"subscriptionId":"` + testProvisionID + `",
-		"eventNotifs":[{
-			"event":"UE_COMMUNICATION",
-			"notifCorreId":"corr-external",
-			"mLFileAddr":{"mLModelUrl":"http://mtlf.example/artifacts/1"}
-		}]
-	}]`)
-	response, problem := processor.HandleMLModelProvisionNotification(
-		context.Background(),
-		"",
-		notification,
-	)
-	if problem != nil || response.StatusCode != http.StatusNoContent {
-		t.Fatalf("response=%+v problem=%+v", response, problem)
-	}
-	if body := <-delivered; !strings.Contains(string(body), localProvisionID) {
-		t.Fatalf("external body=%s", body)
-	}
-}
-
-func TestMLModelMonitorResourcesRouteToTheirOwners(t *testing.T) {
-	processor, ctx, mtlfBackend, anlfBackend := newMLModelProcessorTestSubject()
-	registration := []byte(`{
-		"consumerId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-		"modelId":7,
-		"futureRegistration":true
-	}`)
-	response, problem := processor.HandleCreateMLModelMonitorRegistration(context.Background(), registration)
-	if problem != nil || response.StatusCode != http.StatusCreated || len(mtlfBackend.registrationBody) == 0 {
-		t.Fatalf("registration response=%+v problem=%+v", response, problem)
-	}
-	localRegistrationID, err := backend.ResourceIDFromLocation(response.Location)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if route, found := ctx.GetMLModelMonitorRegistrationRoute(localRegistrationID); !found ||
-		route.PeerRoute.BackendResourceID != testRegistrationID {
-		t.Fatal("registration route was not recorded")
-	}
-
-	subscription := []byte(`{
-		"modelIds":[7],
-		"notificationUri":"http://consumer.example/accuracy",
-		"notifCorrId":"accuracy-7",
-		"futureSubscription":{"release":18}
-	}`)
-	response, problem = processor.HandleCreateMLModelMonitorSubscription(context.Background(), subscription)
-	if problem != nil || response.StatusCode != http.StatusCreated || len(anlfBackend.body) == 0 {
-		t.Fatalf("subscription response=%+v problem=%+v", response, problem)
-	}
-	if strings.Contains(string(anlfBackend.body), "consumer.example") ||
-		!strings.Contains(string(response.Body), "futureSubscription") {
-		t.Fatalf("monitor URI separation failed: backend=%s response=%s", anlfBackend.body, response.Body)
-	}
-	localMonitorID, err := backend.ResourceIDFromLocation(response.Location)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if route, found := ctx.GetMLModelMonitorSubscriptionRoute(localMonitorID); !found ||
-		route.PeerRoute.BackendResourceID != testMonitorID {
-		t.Fatal("monitor subscription route was not recorded")
-	}
-}
-
 func TestMLModelMonitorBackendSubscriptionRoutesNotificationToMTLFBackend(t *testing.T) {
 	processor, ctx, mtlfBackend, anlfBackend := newMLModelProcessorTestSubject()
 	subscription := []byte(`{
@@ -818,99 +660,6 @@ func TestMLModelMonitorBackendSubscriptionRoutesNotificationToMTLFBackend(t *tes
 	}
 	if !bytes.Equal(mtlfBackend.registrationBody, notification) {
 		t.Fatalf("MTLF backend notification=%s", mtlfBackend.registrationBody)
-	}
-}
-
-func TestMLModelBackendFailureMapping(t *testing.T) {
-	validBody := []byte(`{
-		"mLEventSubscs":[{"mLEvent":"UE_COMMUNICATION","mLEventFilter":{}}],
-		"notifUri":"http://consumer.example/provision"
-	}`)
-	tests := []struct {
-		name         string
-		unconfigured bool
-		err          error
-		wantStatus   int32
-	}{
-		{name: "MTLF role not configured", unconfigured: true, wantStatus: http.StatusNotImplemented},
-		{
-			name: "standard problem", wantStatus: http.StatusBadRequest,
-			err: &backend.StandardError{StatusCode: http.StatusBadRequest, ProblemDetails: models.ProblemDetails{
-				Status: http.StatusBadRequest, Cause: "INVALID_REQUEST",
-			}},
-		},
-		{
-			name: "malformed backend success", wantStatus: http.StatusBadGateway,
-			err: &backend.ContractError{Operation: "create", Detail: "missing Location"},
-		},
-		{
-			name: "transport failure", wantStatus: http.StatusServiceUnavailable,
-			err: &backend.TransportError{Operation: "create", Cause: errors.New("connection refused")},
-		},
-	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			processor, _, mtlfBackend, _ := newMLModelProcessorTestSubject()
-			if test.unconfigured {
-				processor.SetMTLFBackend(nil)
-			}
-			mtlfBackend.err = test.err
-			response, problem := processor.HandleCreateMLModelProvision(context.Background(), validBody)
-			if response != nil || problem == nil || problem.Status != test.wantStatus {
-				t.Fatalf("response=%+v problem=%+v", response, problem)
-			}
-		})
-	}
-}
-
-func TestMLModelPrivateBackendRedirectIsNotExposed(t *testing.T) {
-	processor, ctx, mtlfBackend, anlf := newMLModelProcessorTestSubject()
-	_ = ctx
-	_ = anlf
-	body := []byte(`{
-		"mLEventSubscs":[{"mLEvent":"UE_COMMUNICATION","mLEventFilter":{}}],
-		"notifUri":"http://consumer.example/provision"
-	}`)
-	created, problem := processor.HandleCreateMLModelProvision(context.Background(), body)
-	if problem != nil {
-		t.Fatalf("create problem = %+v", problem)
-	}
-	localProvisionID, err := backend.ResourceIDFromLocation(created.Location)
-	if err != nil {
-		t.Fatal(err)
-	}
-	mtlfBackend.response = &backend.StandardResponse{
-		StatusCode: http.StatusTemporaryRedirect,
-		Location:   "http://mtlf.internal/private/resource",
-	}
-	response, problem := processor.HandleReplaceMLModelProvision(
-		context.Background(),
-		localProvisionID,
-		body,
-	)
-	if response != nil || problem == nil || problem.Status != http.StatusBadGateway {
-		t.Fatalf("response=%+v problem=%+v, want 502 without private redirect", response, problem)
-	}
-}
-
-func TestMLModelMonitorRegistrationRawRepresentationIsCopied(t *testing.T) {
-	processor, ctx, mtlfBackend, anlfBackend := newMLModelProcessorTestSubject()
-	_ = mtlfBackend
-	_ = anlfBackend
-	body := []byte(`{"consumerId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","modelId":7}`)
-	response, problem := processor.HandleCreateMLModelMonitorRegistration(context.Background(), body)
-	if problem != nil {
-		t.Fatal(problem)
-	}
-	localRegistrationID, err := backend.ResourceIDFromLocation(response.Location)
-	if err != nil {
-		t.Fatal(err)
-	}
-	route, _ := ctx.GetMLModelMonitorRegistrationRoute(localRegistrationID)
-	var value map[string]json.RawMessage
-	decodeErr := json.Unmarshal(route.AcceptedRepresentation, &value)
-	if decodeErr != nil || value["modelId"] == nil {
-		t.Fatalf("stored representation = %s error=%v", route.AcceptedRepresentation, decodeErr)
 	}
 }
 
@@ -1505,12 +1254,12 @@ func TestOppositeCrossNodeMLModelDeletesDoNotHoldRouteLockAcrossPeerCall(t *test
 
 	newProcessor := func(ctx *nwdaf_context.NWDAFContext) *Processor {
 		app := &isolatedMLModelTestApp{
-			subscriptionTestApp: &subscriptionTestApp{ctx: context.Background()},
-			nwdafContext:        ctx,
+			testApp:      &testApp{ctx: context.Background()},
+			nwdafContext: ctx,
 		}
 		processor := &Processor{nwdaf: app}
 		processor.SetMTLFBackend(&mtlfMLModelBackendStub{})
-		processor.SetAnLFBackend(nil, &anlfMLModelBackendStub{})
+		processor.SetAnLFBackend(&anlfMLModelBackendStub{})
 		return processor
 	}
 
@@ -1711,93 +1460,6 @@ func TestConcurrentDeleteDoesNotDuplicatePeerRequest(t *testing.T) {
 	}
 }
 
-func TestDeleteTreatsMissingDestinationResourceAsCompleted(t *testing.T) {
-	missing := func() error {
-		return &backend.StandardError{
-			StatusCode: http.StatusNotFound,
-			ProblemDetails: models.ProblemDetails{
-				Status: http.StatusNotFound,
-				Cause:  "RESOURCE_NOT_FOUND",
-			},
-		}
-	}
-	assertCompleted := func(
-		t *testing.T,
-		response *backend.StandardResponse,
-		problem *models.ProblemDetails,
-	) {
-		t.Helper()
-		if problem != nil || response == nil || response.StatusCode != http.StatusNoContent {
-			t.Fatalf("delete response=%+v problem=%+v", response, problem)
-		}
-	}
-
-	t.Run("provision", func(t *testing.T) {
-		processor, ctx, mtlfBackend, anlfBackend := newMLModelProcessorTestSubject()
-		_ = anlfBackend
-		mtlfBackend.err = missing()
-		ctx.AddMLModelProvisionSubscriptionRoute(nwdaf_context.MLModelProvisionSubscriptionRoute{
-			SubscriptionID: "provision",
-			PeerRoute: nwdaf_context.MLModelPeerRoute{
-				BackendResourceID: "backend-provision",
-				LifecycleState:    nwdaf_context.MLModelRouteActive,
-			},
-		})
-		response, problem := processor.HandleDeleteMLModelProvision(t.Context(), "provision")
-		assertCompleted(t, response, problem)
-	})
-
-	t.Run("registration", func(t *testing.T) {
-		processor, ctx, mtlfBackend, anlfBackend := newMLModelProcessorTestSubject()
-		_ = anlfBackend
-		mtlfBackend.err = missing()
-		ctx.AddMLModelMonitorRegistrationRoute(nwdaf_context.MLModelMonitorRegistrationRoute{
-			RegistrationID: "registration",
-			PeerRoute: nwdaf_context.MLModelPeerRoute{
-				BackendResourceID: "backend-registration",
-				LifecycleState:    nwdaf_context.MLModelRouteActive,
-			},
-		})
-		response, problem := processor.HandleDeleteMLModelMonitorRegistration(
-			t.Context(),
-			"registration",
-		)
-		assertCompleted(t, response, problem)
-	})
-
-	t.Run("monitor", func(t *testing.T) {
-		processor, ctx, mtlfBackend, anlfBackend := newMLModelProcessorTestSubject()
-		_ = mtlfBackend
-		anlfBackend.err = missing()
-		ctx.AddMLModelMonitorSubscriptionRoute(nwdaf_context.MLModelMonitorSubscriptionRoute{
-			SubscriptionID: "monitor",
-			PeerRoute: nwdaf_context.MLModelPeerRoute{
-				BackendResourceID: "backend-monitor",
-				LifecycleState:    nwdaf_context.MLModelRouteActive,
-			},
-		})
-		response, problem := processor.HandleDeleteMLModelMonitorSubscription(t.Context(), "monitor")
-		assertCompleted(t, response, problem)
-	})
-
-	t.Run("training", func(t *testing.T) {
-		processor, ctx, mtlfBackend, anlfBackend := newMLModelProcessorTestSubject()
-		_ = anlfBackend
-		mtlfBackend.trainingDeleteError = missing()
-		ctx.AddMLModelTrainingSubscriptionRoute(nwdaf_context.MLModelTrainingSubscriptionRoute{
-			SubscriptionID:    "training",
-			OwnerNFInstanceID: ctx.NfId,
-			PeerRoute: nwdaf_context.MLModelPeerRoute{
-				Direction:      nwdaf_context.MLModelRouteDirectionInbound,
-				LifecycleState: nwdaf_context.MLModelRouteActive,
-			},
-			NotificationCorrelationID: "training-correlation",
-		})
-		response, problem := processor.HandleDeleteMLModelTraining(t.Context(), "training")
-		assertCompleted(t, response, problem)
-	})
-}
-
 func TestPendingCleanupAllowsOnlyOneInFlightPeerDelete(t *testing.T) {
 	processor, ctx, mtlfBackend, anlfBackend := newMLModelProcessorTestSubject()
 	_ = mtlfBackend
@@ -1970,64 +1632,6 @@ func TestTransientDeleteFailureRestoresActiveRoute(t *testing.T) {
 	if !found || route.PeerRoute.LifecycleState != nwdaf_context.MLModelRouteActive ||
 		route.PeerRoute.OperationRevision == 0 {
 		t.Fatalf("route was not restored after transient failure: %+v found=%v", route, found)
-	}
-}
-
-func TestTrainingReplacePeerNotFoundRestoresCommittedRoute(t *testing.T) {
-	processor, ctx, mtlfBackend, anlfBackend := newMLModelProcessorTestSubject()
-	_ = anlfBackend
-	body := []byte(`{
-		"mLEventSubscs":[{
-			"mLEvent":"UE_COMMUNICATION",
-			"mLEventFilter":{},
-			"modelInterInfo":"bundle-v1"
-		}],
-		"notifUri":"http://server.example/training-callback",
-		"notifCorreId":"training-correlation",
-		"mlCorreId":"fl-process-001",
-		"mLPreFlag":true,
-		"mLModelTrainInfos":[{
-			"dataAvReq":{"inpEvents":[{"upfEvent":"USER_DATA_USAGE_TRENDS"}]},
-			"timeAvReq":"PT5M"
-		}]
-	}`)
-	if _, problem := processor.HandleCreateMLModelTraining(t.Context(), body); problem != nil {
-		t.Fatalf("create problem=%+v", problem)
-	}
-	routes := ctx.GetAllMLModelTrainingSubscriptionRoutes()
-	if len(routes) != 1 {
-		t.Fatalf("training routes=%+v", routes)
-	}
-	route := routes[0]
-	route.PeerRoute.SelectedTarget = &backend.SelectedTarget{NFInstanceID: "peer"}
-	route.PeerRoute.PeerLocation = "http://peer.example/training"
-	if !ctx.UpdateMLModelTrainingSubscriptionRoute(route) {
-		t.Fatal("could not convert training route to peer route")
-	}
-	peer := &mlModelPeerConsumerStub{}
-	processor.SetMLModelPeerConsumer(peer)
-	// The training stub is unused after the route is converted to a peer route.
-	_ = mtlfBackend
-	peerTrainingError := &backend.StandardError{
-		StatusCode: http.StatusNotFound,
-		ProblemDetails: models.ProblemDetails{
-			Status: http.StatusNotFound,
-			Cause:  "RESOURCE_NOT_FOUND",
-		},
-	}
-	peer.trainingReplaceError = peerTrainingError
-	response, problem := processor.HandleReplaceMLModelTraining(
-		t.Context(),
-		route.SubscriptionID,
-		body,
-	)
-	if response != nil || problem == nil || problem.Status != http.StatusNotFound {
-		t.Fatalf("replace response=%+v problem=%+v", response, problem)
-	}
-	current, found := ctx.GetMLModelTrainingSubscriptionRoute(route.ResourceKey())
-	if !found || current.PeerRoute.LifecycleState != nwdaf_context.MLModelRouteActive ||
-		!bytes.Equal(current.AcceptedRepresentation, route.AcceptedRepresentation) {
-		t.Fatalf("training route not restored: %+v found=%v", current, found)
 	}
 }
 

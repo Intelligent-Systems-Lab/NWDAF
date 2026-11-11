@@ -2,7 +2,6 @@ package sbi
 
 import (
 	"errors"
-	"fmt"
 	"io"
 	"mime"
 	"net/http"
@@ -10,8 +9,8 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/free5gc/nwdaf/internal/logger"
+	"github.com/free5gc/nwdaf/internal/sbi/processor"
 	"github.com/free5gc/nwdaf/internal/util"
-	"github.com/free5gc/nwdaf/pkg/factory"
 	"github.com/free5gc/openapi"
 	"github.com/free5gc/openapi/models"
 )
@@ -21,51 +20,34 @@ const maxEventsSubscriptionBodyBytes = 1024 * 1024
 // HandleCreateSubscription handles POST /subscriptions
 func (s *Server) HandleCreateSubscription(c *gin.Context) {
 	logger.SBILog.Info("Handle CreateSubscription")
-
-	req, problem := readEventsSubscriptionBody(c)
+	body, problem := readEventsSubscriptionBody(c)
 	if problem != nil {
 		util.GinProblemJson(c, problem)
 		return
 	}
-
-	response, subscriptionId, problemDetails := s.Processor().HandleCreateSubscription(c.Request.Context(), req)
-	if problemDetails != nil {
-		util.GinProblemJson(c, problemDetails)
-		return
-	}
-
-	// Set Location header
-	cfg := s.Config()
-	locationUri := fmt.Sprintf("%s%s/subscriptions/%s",
-		cfg.GetSbiUri(),
-		factory.NwdafEventsSubResUriPrefix,
-		subscriptionId)
-
-	c.Header("Location", locationUri)
-	c.JSON(http.StatusCreated, response)
+	s.forward(c, processor.EventsSubscribe, body)
 }
 
 // HandleUpdateSubscription handles PUT /subscriptions/:subscriptionId
 func (s *Server) HandleUpdateSubscription(c *gin.Context) {
-	subscriptionId := c.Param("subscriptionId")
-	logger.SBILog.Infof("Handle UpdateSubscription: sub=%s", subscriptionId)
-
-	req, problem := readEventsSubscriptionBody(c)
+	logger.SBILog.Infof("Handle UpdateSubscription: sub=%s", c.Param("subscriptionId"))
+	body, problem := readEventsSubscriptionBody(c)
 	if problem != nil {
 		util.GinProblemJson(c, problem)
 		return
 	}
-
-	response, problemDetails := s.Processor().HandleUpdateSubscription(c.Request.Context(), subscriptionId, req)
-	if problemDetails != nil {
-		util.GinProblemJson(c, problemDetails)
-		return
-	}
-
-	c.JSON(http.StatusOK, response)
+	s.forward(c, processor.EventsUpdate, body)
 }
 
-func readEventsSubscriptionBody(c *gin.Context) (*models.NnwdafEventsSubscription, *models.ProblemDetails) {
+// HandleDeleteSubscription handles DELETE /subscriptions/:subscriptionId
+func (s *Server) HandleDeleteSubscription(c *gin.Context) {
+	logger.SBILog.Infof("Handle DeleteSubscription: sub=%s", c.Param("subscriptionId"))
+	s.forward(c, processor.EventsUnsubscribe, nil)
+}
+
+// readEventsSubscriptionBody reads the request body and checks that it is an
+// NnwdafEventsSubscription; the body is forwarded as read.
+func readEventsSubscriptionBody(c *gin.Context) ([]byte, *models.ProblemDetails) {
 	mediaType, _, err := mime.ParseMediaType(c.GetHeader("Content-Type"))
 	if err != nil || mediaType != "application/json" {
 		return nil, &models.ProblemDetails{
@@ -94,19 +76,5 @@ func readEventsSubscriptionBody(c *gin.Context) (*models.NnwdafEventsSubscriptio
 	if deserializeErr := openapi.Deserialize(&req, body, "application/json"); deserializeErr != nil {
 		return nil, openapi.ProblemDetailsMalformedReqSyntax(deserializeErr.Error())
 	}
-	return &req, nil
-}
-
-// HandleDeleteSubscription handles DELETE /subscriptions/:subscriptionId
-func (s *Server) HandleDeleteSubscription(c *gin.Context) {
-	subscriptionId := c.Param("subscriptionId")
-	logger.SBILog.Infof("Handle DeleteSubscription: sub=%s", subscriptionId)
-
-	problemDetails := s.Processor().HandleDeleteSubscription(subscriptionId)
-	if problemDetails != nil {
-		util.GinProblemJson(c, problemDetails)
-		return
-	}
-
-	c.Status(http.StatusNoContent)
+	return body, nil
 }

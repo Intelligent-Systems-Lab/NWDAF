@@ -24,13 +24,6 @@ const (
 	mlModelTrainingTerminationCleanupGrace = 30 * time.Second
 )
 
-func (p *Processor) HandleCreateMLModelTraining(
-	ctx context.Context,
-	body []byte,
-) (*backend.StandardResponse, *models.ProblemDetails) {
-	return p.handleCreateLocalMLModelTraining(ctx, body, nwdaf_context.MLModelRoutePartyExternal)
-}
-
 func (p *Processor) HandleCreateMLModelTrainingFromBackend(
 	ctx context.Context,
 	body []byte,
@@ -303,14 +296,6 @@ func (p *Processor) HandleReplaceMLModelTrainingFromBackend(
 	return p.handleReplaceMLModelTraining(ctx, p.trainingResourceKey(targetNFInstanceID, subscriptionID), body)
 }
 
-func (p *Processor) HandleReplaceMLModelTraining(
-	ctx context.Context,
-	subscriptionID string,
-	body []byte,
-) (*backend.StandardResponse, *models.ProblemDetails) {
-	return p.handleReplaceMLModelTraining(ctx, p.trainingResourceKey("", subscriptionID), body)
-}
-
 func (p *Processor) handleReplaceMLModelTraining(
 	ctx context.Context,
 	key nwdaf_context.MLModelTrainingResourceKey,
@@ -467,14 +452,6 @@ func (p *Processor) HandlePatchMLModelTrainingFromBackend(
 	body []byte,
 ) (*backend.StandardResponse, *models.ProblemDetails) {
 	return p.handlePatchMLModelTraining(ctx, p.trainingResourceKey(targetNFInstanceID, subscriptionID), body)
-}
-
-func (p *Processor) HandlePatchMLModelTraining(
-	ctx context.Context,
-	subscriptionID string,
-	body []byte,
-) (*backend.StandardResponse, *models.ProblemDetails) {
-	return p.handlePatchMLModelTraining(ctx, p.trainingResourceKey("", subscriptionID), body)
 }
 
 func (p *Processor) handlePatchMLModelTraining(
@@ -658,13 +635,6 @@ func (p *Processor) HandleDeleteMLModelTrainingFromBackend(
 	subscriptionID string,
 ) (*backend.StandardResponse, *models.ProblemDetails) {
 	return p.handleDeleteMLModelTraining(ctx, p.trainingResourceKey(targetNFInstanceID, subscriptionID))
-}
-
-func (p *Processor) HandleDeleteMLModelTraining(
-	ctx context.Context,
-	subscriptionID string,
-) (*backend.StandardResponse, *models.ProblemDetails) {
-	return p.handleDeleteMLModelTraining(ctx, p.trainingResourceKey("", subscriptionID))
 }
 
 func (p *Processor) handleDeleteMLModelTraining(

@@ -2,8 +2,6 @@
 package client
 
 import (
-	"context"
-	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -39,17 +37,4 @@ func (c *Client) GetEndpoint() string {
 
 func (c *Client) HTTPClient() *http.Client {
 	return c.httpClient
-}
-
-func timeoutContextFromParent(
-	parent context.Context,
-	timeout time.Duration,
-	operation string,
-) (context.Context, context.CancelFunc, error) {
-	if parent == nil {
-		return nil, nil, fmt.Errorf("%s requires parent context", operation)
-	}
-
-	ctx, cancel := context.WithTimeout(parent, timeout)
-	return ctx, cancel, nil
 }
