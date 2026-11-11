@@ -18,10 +18,6 @@ const (
 	apiMLModelTraining    = "nnwdaf-mlmodeltraining"
 )
 
-// CallbackPrefix is the path under Go's SBI where the callbacks that Go
-// writes for backends start (architecture section 9.4).
-const CallbackPrefix = "/nnwdaf-callback/v1"
-
 // notificationChecks maps each API whose notifications a backend sends
 // through Go to the check of the notification body.
 var notificationChecks = map[string]func([]byte) error{
@@ -29,6 +25,17 @@ var notificationChecks = map[string]func([]byte) error{
 	apiMLModelProvision:   Body(wire.ParseMLModelProvisionNotifications),
 	apiMLModelMonitor:     Body(wire.ParseMLModelMonitorNotification),
 	apiMLModelTraining:    Body(trainingwire.ParseNwdafMLModelTrainNotif),
+}
+
+// CallbackNotificationCheck returns the check of the notification that
+// arrives on a callback URI for apiName, and false when Go writes no callback
+// for apiName (architecture section 9.4).
+func CallbackNotificationCheck(apiName string) (func([]byte) error, bool) {
+	if apiName == apiEventsSubscription {
+		return nil, false
+	}
+	check, known := notificationChecks[apiName]
+	return check, known
 }
 
 // callbackField is the body field of a request that carries a backend
@@ -66,7 +73,7 @@ func rewriteCallback(cfg *factory.Config, body []byte, field callbackField) ([]b
 		if !configured || !strings.HasPrefix(callback, endpoint+"/") {
 			continue
 		}
-		uri := cfg.GetSbiUri() + CallbackPrefix + "/" + string(role) + "/" + field.apiName +
+		uri := cfg.GetSbiUri() + factory.NwdafCallbackResURIPrefix + "/" + string(role) + "/" + field.apiName +
 			strings.TrimPrefix(callback, endpoint)
 		rewritten, err := wire.ReplaceStringField(body, field.name, uri)
 		if err != nil {

@@ -28,6 +28,10 @@ func (s *apiMLModelProcessorStub) ForwardOperation(
 	return s.problem
 }
 
+func (*apiMLModelProcessorStub) ForwardCallback(*gin.Context, []byte) *models.ProblemDetails {
+	return nil
+}
+
 func TestMLModelRouteMatricesMatchRelease18Methods(t *testing.T) {
 	t.Parallel()
 

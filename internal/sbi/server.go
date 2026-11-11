@@ -54,6 +54,7 @@ type nwdafApp interface {
 
 type processorAPI interface {
 	ForwardOperation(c *gin.Context, operation processor.Operation, body []byte) *models.ProblemDetails
+	ForwardCallback(c *gin.Context, body []byte) *models.ProblemDetails
 }
 
 type Server struct {
@@ -113,6 +114,8 @@ func NewServer(nwdaf nwdafApp, tlsKeyLogPath string) (*Server, error) {
 			applyRoutes(trainingGroup, s.getMLModelTrainingRoutes())
 		}
 	}
+
+	applyRoutes(s.router.Group(factory.NwdafCallbackResURIPrefix), s.getCallbackRoutes())
 
 	cfg := nwdaf.Config()
 	bindAddr := cfg.GetSbiBindingAddr()

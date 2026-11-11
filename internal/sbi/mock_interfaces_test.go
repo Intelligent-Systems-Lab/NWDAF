@@ -41,6 +41,20 @@ func (m *MockprocessorAPI) EXPECT() *MockprocessorAPIMockRecorder {
 	return m.recorder
 }
 
+// ForwardCallback mocks base method.
+func (m *MockprocessorAPI) ForwardCallback(c *gin.Context, body []byte) *models.ProblemDetails {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ForwardCallback", c, body)
+	ret0, _ := ret[0].(*models.ProblemDetails)
+	return ret0
+}
+
+// ForwardCallback indicates an expected call of ForwardCallback.
+func (mr *MockprocessorAPIMockRecorder) ForwardCallback(c, body any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ForwardCallback", reflect.TypeOf((*MockprocessorAPI)(nil).ForwardCallback), c, body)
+}
+
 // ForwardOperation mocks base method.
 func (m *MockprocessorAPI) ForwardOperation(c *gin.Context, operation processor.Operation, body []byte) *models.ProblemDetails {
 	m.ctrl.T.Helper()

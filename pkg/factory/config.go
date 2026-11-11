@@ -19,10 +19,13 @@ const (
 	NwdafMLModelProvisionResURIPrefix = "/nnwdaf-mlmodelprovision/v1"
 	NwdafMLModelMonitorResURIPrefix   = "/nnwdaf-mlmodelmonitor/v1"
 	NwdafMLModelTrainingResURIPrefix  = "/nnwdaf-mlmodeltraining/v1"
-	NwdafSupportedEventUEComm         = "UE_COMMUNICATION"
-	NwdafExperimentalEventImageClass  = "X_IMAGE_CLASSIFICATION"
-	NwdafMLModelMonitorServiceName    = "nnwdaf-mlmodelmonitor"
-	NwdafMLModelTrainingServiceName   = "nnwdaf-mlmodeltraining"
+	// NwdafCallbackResURIPrefix starts the callback URIs that Go writes for
+	// backends (architecture section 9.4).
+	NwdafCallbackResURIPrefix        = "/nnwdaf-callback/v1"
+	NwdafSupportedEventUEComm        = "UE_COMMUNICATION"
+	NwdafExperimentalEventImageClass = "X_IMAGE_CLASSIFICATION"
+	NwdafMLModelMonitorServiceName   = "nnwdaf-mlmodelmonitor"
+	NwdafMLModelTrainingServiceName  = "nnwdaf-mlmodeltraining"
 )
 
 // Role is an NWDAF logical function that a backend provides. Its value is the

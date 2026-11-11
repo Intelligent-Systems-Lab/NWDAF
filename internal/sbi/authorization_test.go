@@ -76,7 +76,7 @@ func TestRouterAuthorizationCheck(t *testing.T) {
 	}
 }
 
-func TestEventsSubscriptionRoutesUseAuthorizationGroupAndCollectorDoesNot(t *testing.T) {
+func TestEventsSubscriptionRoutesUseAuthorizationGroupAndCallbacksDoNot(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 	stub := &authorizationContextStub{err: errors.New("invalid token")}
@@ -86,8 +86,8 @@ func TestEventsSubscriptionRoutesUseAuthorizationGroupAndCollectorDoesNot(t *tes
 	eventsGroup.POST("/subscriptions", func(c *gin.Context) { c.Status(http.StatusCreated) })
 	eventsGroup.PUT("/subscriptions/:subscriptionId", func(c *gin.Context) { c.Status(http.StatusOK) })
 	eventsGroup.DELETE("/subscriptions/:subscriptionId", func(c *gin.Context) { c.Status(http.StatusNoContent) })
-	collectorGroup := router.Group("/collector")
-	collectorGroup.POST("/notify", func(c *gin.Context) { c.Status(http.StatusNoContent) })
+	callbackGroup := router.Group(factory.NwdafCallbackResURIPrefix)
+	callbackGroup.POST("/:role/:apiName/*rest", func(c *gin.Context) { c.Status(http.StatusNoContent) })
 
 	protectedRequests := []struct {
 		method string
@@ -114,10 +114,11 @@ func TestEventsSubscriptionRoutesUseAuthorizationGroupAndCollectorDoesNot(t *tes
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(
 		recorder,
-		httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/collector/notify", nil),
+		httptest.NewRequestWithContext(t.Context(), http.MethodPost,
+			factory.NwdafCallbackResURIPrefix+"/mtlf/nnwdaf-mlmodelmonitor/callbacks/1", nil),
 	)
 	if recorder.Code != http.StatusNoContent {
-		t.Fatalf("collector status = %d, want 204", recorder.Code)
+		t.Fatalf("callback status = %d, want 204", recorder.Code)
 	}
 	if stub.calls != len(protectedRequests) {
 		t.Fatalf("authorization calls = %d, want %d", stub.calls, len(protectedRequests))

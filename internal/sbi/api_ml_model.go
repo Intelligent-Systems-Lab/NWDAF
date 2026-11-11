@@ -136,34 +136,8 @@ func (s *Server) readMLModelBodyWithMediaTypeAndProblem(
 	validate func([]byte) error,
 	validationProblem func(error) *models.ProblemDetails,
 ) ([]byte, bool) {
-	mediaType, _, err := mime.ParseMediaType(c.GetHeader("Content-Type"))
-	if err != nil || mediaType != expectedMediaType {
-		util.GinProblemJson(c, &models.ProblemDetails{
-			Status: http.StatusUnsupportedMediaType,
-			Title:  http.StatusText(http.StatusUnsupportedMediaType),
-			Cause:  "UNSUPPORTED_MEDIA_TYPE",
-			Detail: "Content-Type must be " + expectedMediaType,
-		})
-		return nil, false
-	}
-	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxMLModelBodyBytes)
-	body, err := io.ReadAll(c.Request.Body)
-	if err != nil {
-		var maxBytesError *http.MaxBytesError
-		if errors.As(err, &maxBytesError) {
-			util.GinProblemJson(c, &models.ProblemDetails{
-				Status: http.StatusRequestEntityTooLarge,
-				Title:  http.StatusText(http.StatusRequestEntityTooLarge),
-				Cause:  "REQUEST_TOO_LARGE",
-				Detail: "ML model service body exceeds the configured transport limit",
-			})
-			return nil, false
-		}
-		util.GinProblemJson(c, &models.ProblemDetails{
-			Status: http.StatusInternalServerError,
-			Title:  http.StatusText(http.StatusInternalServerError),
-			Detail: "could not read ML model service body",
-		})
+	body, ok := readMLModelBody(c, expectedMediaType)
+	if !ok {
 		return nil, false
 	}
 	if validateErr := validate(body); validateErr != nil {
@@ -177,4 +151,40 @@ func (s *Server) readMLModelBodyWithMediaTypeAndProblem(
 		return nil, false
 	}
 	return body, true
+}
+
+// readMLModelBody reads a body of expectedMediaType within the transport
+// limit.
+func readMLModelBody(c *gin.Context, expectedMediaType string) ([]byte, bool) {
+	mediaType, _, err := mime.ParseMediaType(c.GetHeader("Content-Type"))
+	if err != nil || mediaType != expectedMediaType {
+		util.GinProblemJson(c, &models.ProblemDetails{
+			Status: http.StatusUnsupportedMediaType,
+			Title:  http.StatusText(http.StatusUnsupportedMediaType),
+			Cause:  "UNSUPPORTED_MEDIA_TYPE",
+			Detail: "Content-Type must be " + expectedMediaType,
+		})
+		return nil, false
+	}
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxMLModelBodyBytes)
+	body, err := io.ReadAll(c.Request.Body)
+	if err == nil {
+		return body, true
+	}
+	var maxBytesError *http.MaxBytesError
+	if errors.As(err, &maxBytesError) {
+		util.GinProblemJson(c, &models.ProblemDetails{
+			Status: http.StatusRequestEntityTooLarge,
+			Title:  http.StatusText(http.StatusRequestEntityTooLarge),
+			Cause:  "REQUEST_TOO_LARGE",
+			Detail: "ML model service body exceeds the configured transport limit",
+		})
+		return nil, false
+	}
+	util.GinProblemJson(c, &models.ProblemDetails{
+		Status: http.StatusInternalServerError,
+		Title:  http.StatusText(http.StatusInternalServerError),
+		Detail: "could not read ML model service body",
+	})
+	return nil, false
 }
