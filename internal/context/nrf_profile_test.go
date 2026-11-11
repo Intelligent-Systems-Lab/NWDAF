@@ -75,8 +75,8 @@ func TestConfigureNFManagementBuildsTruthfulPhaseZeroProfile(t *testing.T) {
 		t.Fatalf("ServiceName = %q, want nnwdaf-eventssubscription", service.ServiceName)
 	}
 	if len(service.Versions) != 1 || service.Versions[0].ApiVersionInUri != "v1" ||
-		service.Versions[0].ApiFullVersion != "1.0.0" {
-		t.Fatalf("Versions = %+v, want v1/1.0.0", service.Versions)
+		service.Versions[0].ApiFullVersion != "1.3.3" {
+		t.Fatalf("Versions = %+v, want v1/1.3.3", service.Versions)
 	}
 	if service.Scheme != models.UriScheme_HTTPS {
 		t.Fatalf("Scheme = %q, want https", service.Scheme)

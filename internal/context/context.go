@@ -19,7 +19,7 @@ var nwdafContext *NWDAFContext
 
 const (
 	nwdafEventsSubscriptionAPIVersion                        = "v1"
-	nwdafEventsSubscriptionAPIFullVersion                    = "1.0.0"
+	nwdafEventsSubscriptionAPIFullVersion                    = "1.3.3"
 	nwdafMLModelProvisionAPIVersion                          = "v1"
 	nwdafMLModelProvisionAPIFullVersion                      = "1.1.4"
 	nwdafMLModelMonitorAPIVersion                            = "v1"
