@@ -617,6 +617,7 @@ func TestPathsOutsideTheInternalAPIAnswer404(t *testing.T) {
 		{method: http.MethodGet, path: "/internal/v1/nrf/nf-instances"},
 		{method: http.MethodPut, path: "/nnwdaf-mlmodelmonitor/v1/subscriptions/1", contentType: jsonType, body: `{}`},
 		{method: http.MethodPost, path: "/internal/notifications/nnwdaf-analyticsinfo", contentType: jsonType},
+		{method: http.MethodGet, path: "/internal/nwdaf-context/"},
 	} {
 		response := call(t, apiURL, request)
 		decodeGoProblem(t, response, http.StatusNotFound)

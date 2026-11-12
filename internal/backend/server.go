@@ -63,6 +63,9 @@ func NewServer(
 		smfSubscriptions: smfSubscriptions,
 		router:           logger_util.NewGinWithLogrus(logger.GinLog),
 	}
+	// Paths outside architecture section 9.2 answer 404, also with a
+	// trailing slash, instead of a redirect.
+	s.router.RedirectTrailingSlash = false
 	s.router.Use(gin.Recovery())
 	s.router.GET("/internal/nwdaf-context", s.HandleGetNwdafContext)
 	s.router.POST("/internal/notifications/:apiName", s.HandleSendNotification)
