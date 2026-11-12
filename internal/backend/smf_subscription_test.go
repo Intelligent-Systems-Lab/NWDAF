@@ -1,6 +1,7 @@
 package backend_test
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -11,7 +12,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gin-gonic/gin"
+
 	"github.com/free5gc/nwdaf/internal/backend"
+	nwdaf_context "github.com/free5gc/nwdaf/internal/context"
 	"github.com/free5gc/nwdaf/pkg/factory"
 )
 
@@ -499,5 +503,49 @@ func TestConcurrentReferencesWithTheSameMatchKeySubscribeOnce(t *testing.T) {
 	}
 	if len(posts) != 0 {
 		t.Fatalf("the SMF received %d more subscriptions", len(posts))
+	}
+}
+
+// A backend that stops waiting for its reference does not cancel the
+// subscription in progress at the SMF: Go keeps it, so the next reference
+// with the same match key shares it instead of subscribing again.
+func TestSMFSubscriptionSurvivesTheBackendStoppingToWait(t *testing.T) {
+	arrived, release := make(chan struct{}, 2), make(chan struct{})
+	smf := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		arrived <- struct{}{}
+		<-release
+		w.Header().Set("Location", "http://"+r.Host+smfSubscriptions+"/1")
+		w.WriteHeader(http.StatusCreated)
+	}))
+	defer smf.Close()
+	server, err := backend.NewServer(goA(), "33333333-3333-4333-8333-333333333333",
+		nwdaf_context.NewSMFSubscriptions(func(string) {}))
+	if err != nil {
+		t.Fatalf("NewServer() error = %v", err)
+	}
+	create := func(ctx context.Context) int {
+		gin.SetMode(gin.TestMode)
+		recorder := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(recorder)
+		c.Request = httptest.NewRequestWithContext(ctx, http.MethodPost, "http://127.0.0.1:8090"+smfSubscriptions,
+			strings.NewReader(exampleReference()))
+		c.Request.Header.Set("Content-Type", jsonType)
+		c.Request.Header.Set(backend.TargetAPIRootHeader, smf.URL)
+		server.HandleCreateSMFSubscription(c)
+		return recorder.Code
+	}
+	ctx, stopWaiting := context.WithCancel(t.Context())
+	first := make(chan int, 1)
+	go func() { first <- create(ctx) }()
+
+	<-arrived
+	stopWaiting()
+	close(release)
+
+	if status := <-first; status != http.StatusCreated {
+		t.Fatalf("first create = %d", status)
+	}
+	if status := create(t.Context()); status != http.StatusCreated || len(arrived) != 0 {
+		t.Fatalf("second create = %d; the SMF received %d more subscriptions", status, len(arrived))
 	}
 }

@@ -1,6 +1,7 @@
 package processor
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 
@@ -21,7 +22,10 @@ import (
 // backend answers 404 is removed; other failures are only logged. It answers
 // 204 once every reference is tried, 404 when no subscription has the
 // correlationId, and 400 when the notification does not decode or lacks a
-// required member.
+// required member. The UPF waits only a few seconds for the answer, so a
+// reference is not posted on the UPF request's context: a slow backend or a
+// UPF that stops waiting does not cancel the posts to the other references,
+// each of which backend.requestTimeout still bounds.
 func (p *Processor) DistributeUPFNotification(c *gin.Context, body []byte) *models.ProblemDetails {
 	members, problem := message.Decode[map[string]json.RawMessage](body)
 	var notification message.NotificationData
@@ -39,6 +43,7 @@ func (p *Processor) DistributeUPFNotification(c *gin.Context, body []byte) *mode
 			Detail: "no subscription has the correlationId",
 		}
 	}
+	ctx := context.WithoutCancel(c.Request.Context())
 	for _, reference := range references {
 		notifID, err := json.Marshal(reference.NotifID)
 		if err == nil {
@@ -49,7 +54,7 @@ func (p *Processor) DistributeUPFNotification(c *gin.Context, body []byte) *mode
 			logger.ProcLog.Errorf("encode the UPF notification for %s: %v", reference.NotifURI, err)
 			return openapi.ProblemDetailsSystemFailure(err.Error())
 		}
-		response, forwardProblem := backend.ForwardNotification(c.Request.Context(), p.config(), consumer.Request{
+		response, forwardProblem := backend.ForwardNotification(ctx, p.config(), consumer.Request{
 			Method: http.MethodPost, URI: reference.NotifURI, ContentType: c.GetHeader("Content-Type"), Body: body,
 		})
 		switch {

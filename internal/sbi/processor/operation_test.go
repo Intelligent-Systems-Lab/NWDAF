@@ -45,6 +45,10 @@ type backendAnswer struct {
 	contentType string
 	location    string
 	body        string
+	// arrived, when set, receives a value once a request has arrived, and
+	// the answer then waits until release is closed.
+	arrived chan<- struct{}
+	release <-chan struct{}
 }
 
 func newBackendRecorder(t *testing.T, answer backendAnswer) *backendRecorder {
@@ -56,6 +60,10 @@ func newBackendRecorder(t *testing.T, answer backendAnswer) *backendRecorder {
 		recorder.contentType = r.Header.Get("Content-Type")
 		if recorder.body, err = io.ReadAll(r.Body); err != nil {
 			t.Errorf("read forwarded body: %v", err)
+		}
+		if answer.arrived != nil {
+			answer.arrived <- struct{}{}
+			<-answer.release
 		}
 		if answer.contentType != "" {
 			w.Header().Set("Content-Type", answer.contentType)

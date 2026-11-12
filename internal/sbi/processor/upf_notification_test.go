@@ -2,6 +2,7 @@ package processor
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -55,11 +56,11 @@ type upfTestNWDAF struct {
 	references map[string][2]string
 }
 
-func newUPFTestNWDAF(t *testing.T, anlfStatus, mtlfStatus int) *upfTestNWDAF {
+func newUPFTestNWDAF(t *testing.T, anlf, mtlf backendAnswer) *upfTestNWDAF {
 	t.Helper()
 	n := &upfTestNWDAF{
-		anlf:        newBackendRecorder(t, backendAnswer{status: anlfStatus}),
-		mtlf:        newBackendRecorder(t, backendAnswer{status: mtlfStatus}),
+		anlf:        newBackendRecorder(t, anlf),
+		mtlf:        newBackendRecorder(t, mtlf),
 		smfRequests: make(chan string, 4),
 		references:  map[string][2]string{},
 	}
@@ -130,13 +131,13 @@ func (n *upfTestNWDAF) callInternalAPI(
 }
 
 // distribute calls DistributeUPFNotification as the SBI route
-// "/nnwdaf-callback/v1/upf-event-exposure" does.
-func (n *upfTestNWDAF) distribute(t *testing.T, notification string) (int, int32) {
-	t.Helper()
+// "/nnwdaf-callback/v1/upf-event-exposure" does for a UPF request whose
+// context is ctx.
+func (n *upfTestNWDAF) distribute(ctx context.Context, notification string) (int, int32) {
 	gin.SetMode(gin.TestMode)
 	recorder := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(recorder)
-	c.Request = httptest.NewRequestWithContext(t.Context(), http.MethodPost, backend.UPFNotificationPath,
+	c.Request = httptest.NewRequestWithContext(ctx, http.MethodPost, backend.UPFNotificationPath,
 		bytes.NewBufferString(notification))
 	c.Request.Header.Set("Content-Type", jsonType)
 	problem := n.processor.DistributeUPFNotification(c, []byte(notification))
@@ -204,9 +205,9 @@ func TestUPFNotificationReachesEveryReferenceWithItsNotifID(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			n := newUPFTestNWDAF(t, tc.anlfStatus, tc.mtlfStatus)
+			n := newUPFTestNWDAF(t, backendAnswer{status: tc.anlfStatus}, backendAnswer{status: tc.mtlfStatus})
 
-			status, problem := n.distribute(t, upfNotification(n.goNotifID))
+			status, problem := n.distribute(t.Context(), upfNotification(n.goNotifID))
 
 			if status != http.StatusNoContent || problem != 0 {
 				t.Fatalf("response = %d, problem %d", status, problem)
@@ -247,14 +248,38 @@ func TestUPFNotificationsGoDoesNotDistribute(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			n := newUPFTestNWDAF(t, http.StatusNoContent, http.StatusNoContent)
+			accept := backendAnswer{status: http.StatusNoContent}
+			n := newUPFTestNWDAF(t, accept, accept)
 
-			status, problem := n.distribute(t, tc.notification(n.goNotifID))
+			status, problem := n.distribute(t.Context(), tc.notification(n.goNotifID))
 
 			if problem != tc.wantStatus || n.anlf.body != nil || n.mtlf.body != nil {
 				t.Fatalf("response = %d, problem %d; backends received %s and %s", status, problem, n.anlf.body,
 					n.mtlf.body)
 			}
 		})
+	}
+}
+
+// The UPF waits only a few seconds for the answer (architecture section
+// 9.5): once the first backend has the notification, the UPF stops waiting,
+// and the other reference still receives it.
+func TestUPFNotificationReachesEveryReferenceAfterTheUPFStopsWaiting(t *testing.T) {
+	arrived, release := make(chan struct{}, 2), make(chan struct{})
+	slow := backendAnswer{status: http.StatusNoContent, arrived: arrived, release: release}
+	n := newUPFTestNWDAF(t, slow, slow)
+	ctx, stopWaiting := context.WithCancel(t.Context())
+	distributed := make(chan int, 1)
+	go func() {
+		status, _ := n.distribute(ctx, upfNotification(n.goNotifID))
+		distributed <- status
+	}()
+
+	<-arrived
+	stopWaiting()
+	close(release)
+
+	if status := <-distributed; status != http.StatusNoContent || n.anlf.body == nil || n.mtlf.body == nil {
+		t.Fatalf("response = %d; backends received %s and %s", status, n.anlf.body, n.mtlf.body)
 	}
 }

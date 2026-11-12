@@ -1,6 +1,7 @@
 package backend
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"time"
@@ -52,8 +53,11 @@ func (s *Server) HandleCreateSMFSubscription(c *gin.Context) {
 		smfResponse *consumer.Response
 		smfErr      error
 	)
+	// A backend that stops waiting does not cancel the subscription at the SMF,
+	// which would otherwise be left there without a reference.
+	ctx := context.WithoutCancel(c.Request.Context())
 	reference, created := s.smfSubscriptions.Create(key, request, notifID, func() (string, bool) {
-		smfResponse, smfErr = consumer.Send(c.Request.Context(), s.cfg.GetRequestTimeout(), smfRequest)
+		smfResponse, smfErr = consumer.Send(ctx, s.cfg.GetRequestTimeout(), smfRequest)
 		if smfErr != nil || smfResponse.StatusCode != http.StatusCreated || smfResponse.Location == "" {
 			return "", false
 		}
