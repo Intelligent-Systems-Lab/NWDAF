@@ -108,7 +108,7 @@ func TestConfigureNFManagementBuildsTruthfulPhaseZeroProfile(t *testing.T) {
 	}
 }
 
-func TestConfigureNFManagementOmitsEventsCapabilityWhenAnlfBackendDisabled(t *testing.T) {
+func TestConfigureNFManagementWithoutNwdafInfoAdvertisesNoCapability(t *testing.T) {
 	t.Parallel()
 
 	ctx := &NWDAFContext{NfId: "11111111-1111-4111-8111-111111111111"}
@@ -125,7 +125,7 @@ func TestConfigureNFManagementOmitsEventsCapabilityWhenAnlfBackendDisabled(t *te
 	}
 	profile := mustProfileSnapshot(t, ctx)
 	if profile.NwdafInfo != nil || len(profile.NfServices) != 0 {
-		t.Fatalf("disabled AnLF profile advertises dependent capability: %+v", profile)
+		t.Fatalf("profile without NwdafInfo advertises a capability: %+v", profile)
 	}
 }
 

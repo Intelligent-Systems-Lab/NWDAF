@@ -163,11 +163,6 @@ func (c *Config) GetBackendBindingAddr() string {
 	return net.JoinHostPort(c.Configuration.Backend.BindingIPv4, strconv.Itoa(c.Configuration.Backend.Port))
 }
 
-// GetBackendURI is the internal API root that backends reach.
-func (c *Config) GetBackendURI() string {
-	return NwdafSbiDefaultScheme + "://" + c.GetBackendBindingAddr()
-}
-
 // GetRequestTimeout bounds Go's HTTP requests to backends and other NFs.
 func (c *Config) GetRequestTimeout() time.Duration {
 	return time.Duration(c.Configuration.Backend.RequestTimeout) * time.Second
