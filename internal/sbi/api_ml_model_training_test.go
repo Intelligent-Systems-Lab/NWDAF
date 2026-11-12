@@ -25,28 +25,17 @@ type inboundCase struct {
 	wantParam  string
 }
 
-// inboundCases are external requests against TS 29.520 and TS 29.500
-// section 5.2.7.2 (architecture section 5).
+// inboundCases are external requests against D25 and TS 29.500 section
+// 5.2.7.2: Go decodes them and checks the members that their OpenAPI marks
+// required, and nothing else.
 func inboundCases() []inboundCase {
 	create := (*Server).HandleCreateMLModelTraining
 	patch := (*Server).HandlePatchMLModelTraining
-	periodic := strings.Replace(apiCandidateTrainingBody(), `"mLPreFlag":true,`,
-		`"mLPreFlag":true,"eventReq":{"notifMethod":"PERIODIC","repPeriod":10},`, 1)
 	return []inboundCase{
 		{
 			name: "candidate members and an unknown member are forwarded", method: http.MethodPost,
 			body:   strings.Replace(apiCandidateTrainingBody(), `"mlCorreId"`, `"futureField":{"a":1},"mlCorreId"`, 1),
 			handle: create,
-		},
-		{
-			// C-01: without eventReq, notifMethod is ON_EVENT_DETECTION.
-			name: "report information without eventReq", method: http.MethodPost, body: apiCandidateTrainingBody(),
-			handle: create,
-		},
-		{
-			name: "report information with a periodic notifMethod", method: http.MethodPost, body: periodic,
-			handle: create, wantStatus: http.StatusBadRequest, wantCause: "INVALID_MSG_FORMAT",
-			wantParam: "/mLTrainRepInfo",
 		},
 		{
 			// C-04: a missing mandatory member is MANDATORY_IE_MISSING.
@@ -56,67 +45,41 @@ func inboundCases() []inboundCase {
 			wantParam: "/notifCorreId",
 		},
 		{
-			name: "negative roundInd", method: http.MethodPatch, mediaType: mergePatchMediaType,
-			body: `{"roundInd":-1}`, handle: patch,
-			wantStatus: http.StatusBadRequest, wantCause: "INVALID_MSG_FORMAT", wantParam: "/roundInd",
+			name: "member of the wrong type", method: http.MethodPost,
+			body:   strings.Replace(apiCandidateTrainingBody(), `"notifCorreId":"candidate-client-a"`, `"notifCorreId":1`, 1),
+			handle: create, wantStatus: http.StatusBadRequest, wantCause: "INVALID_MSG_FORMAT",
 		},
 		{
-			name: "patch of report information with eventReq unchanged", method: http.MethodPatch,
-			mediaType: mergePatchMediaType, body: `{"mLTrainRepInfo":{"maxResTime":60}}`, handle: patch,
-		},
-		{
-			name: "Events subscription with an unknown event", method: http.MethodPost,
-			body: `{"notificationURI":"http://consumer.example/cb","evtReq":{"notifMethod":"ONE_TIME"},` +
-				`"eventSubscriptions":[{"event":"FUTURE_EVENT"}],"supportedFeatures":"0"}`,
-			handle: (*Server).HandleCreateSubscription,
-		},
-		{
-			name: "Events subscription without evtReq", method: http.MethodPost,
-			body:   `{"notificationURI":"http://consumer.example/cb","eventSubscriptions":[{"event":"NF_LOAD"}]}`,
-			handle: (*Server).HandleCreateSubscription, wantStatus: http.StatusBadRequest,
-			wantCause: "MANDATORY_IE_MISSING", wantParam: "/evtReq",
-		},
-		{
-			name: "provision with a malformed model address", method: http.MethodPost,
-			body: `{"mLEventSubscs":[{"mLEvent":"NF_LOAD","mLEventFilter":{}}],"notifUri":"http://c/cb",` +
-				`"mLEventNotifs":[{"event":"NF_LOAD","mLFileAddr":{}}]}`,
-			handle: (*Server).HandleCreateMLModelProvision, wantStatus: http.StatusBadRequest,
-			wantCause: "MANDATORY_IE_MISSING", wantParam: "/mLEventNotifs/0/mLFileAddr",
+			name: "patch that is not an object", method: http.MethodPatch, mediaType: mergePatchMediaType,
+			body: `[{"roundInd":1}]`, handle: patch, wantStatus: http.StatusBadRequest, wantCause: "INVALID_MSG_FORMAT",
 		},
 		{
 			name: "patch with application/json", method: http.MethodPatch, body: `{"roundInd":1}`, handle: patch,
 			wantStatus: http.StatusUnsupportedMediaType,
 		},
-		// TS 29.520 tables 5.1.6.2.2-1, 5.4.6.2.2-1 and 5.5.6.2.2-1: the POST
-		// that creates a subscription supplies its supported features; an
-		// update need not.
 		{
-			name: "Events subscription without supportedFeatures", method: http.MethodPost,
-			body: `{"notificationURI":"http://consumer.example/cb","evtReq":{"notifMethod":"ONE_TIME"},` +
-				`"eventSubscriptions":[{"event":"NF_LOAD"}]}`,
+			// Conditional members, such as evtReq and supportedFeatures, are
+			// not checked (D25).
+			name: "Events subscription with only its required member", method: http.MethodPost,
+			body:   `{"eventSubscriptions":[{"event":"FUTURE_EVENT"}]}`,
+			handle: (*Server).HandleCreateSubscription,
+		},
+		{
+			name: "Events subscription without eventSubscriptions", method: http.MethodPost,
+			body:   `{"notificationURI":"http://consumer.example/cb","supportedFeatures":"0"}`,
 			handle: (*Server).HandleCreateSubscription, wantStatus: http.StatusBadRequest,
-			wantCause: "MANDATORY_IE_MISSING", wantParam: "/supportedFeatures",
+			wantCause: "MANDATORY_IE_MISSING", wantParam: "/eventSubscriptions",
 		},
 		{
 			name: "provision without suppFeats", method: http.MethodPost, body: apiProvisionUpdateBody,
-			handle: (*Server).HandleCreateMLModelProvision, wantStatus: http.StatusBadRequest,
-			wantCause: "MANDATORY_IE_MISSING", wantParam: "/suppFeats",
-		},
-		{
-			name: "provision update without suppFeats", method: http.MethodPut, body: apiProvisionUpdateBody,
-			handle: (*Server).HandleReplaceMLModelProvision,
-		},
-		{
-			name: "training without suppFeats", method: http.MethodPost,
-			body:   strings.Replace(apiCandidateTrainingBody(), `"suppFeats":"4",`, "", 1),
-			handle: create, wantStatus: http.StatusBadRequest, wantCause: "MANDATORY_IE_MISSING", wantParam: "/suppFeats",
+			handle: (*Server).HandleCreateMLModelProvision,
 		},
 	}
 }
 
-// External requests that do not conform are answered 400 with the cause and
-// the member of TS 29.500 table 5.2.7.2-1 and are not forwarded; conforming
-// requests are forwarded as received (D10).
+// External requests that do not decode or lack a required member are
+// answered 400 with the cause of TS 29.500 table 5.2.7.2-1 and are not
+// forwarded; the others are forwarded as received (D10, D25).
 func TestExternalRequestsAreCheckedAgainstTheirSpecification(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	for _, test := range inboundCases() {

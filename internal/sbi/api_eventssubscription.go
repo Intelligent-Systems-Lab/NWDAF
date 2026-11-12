@@ -11,13 +11,13 @@ import (
 // HandleCreateSubscription handles POST /subscriptions
 func (s *Server) HandleCreateSubscription(c *gin.Context) {
 	logger.SBILog.Info("Handle CreateSubscription")
-	s.forwardWithBody(c, processor.EventsSubscribe, jsonMediaType, message.EventsSubscriptionCreation)
+	s.forwardWithBody(c, processor.EventsSubscribe, jsonMediaType, message.EventsSubscription.Check)
 }
 
 // HandleUpdateSubscription handles PUT /subscriptions/:subscriptionId
 func (s *Server) HandleUpdateSubscription(c *gin.Context) {
 	logger.SBILog.Infof("Handle UpdateSubscription: sub=%s", c.Param("subscriptionId"))
-	s.forwardWithBody(c, processor.EventsUpdate, jsonMediaType, message.EventsSubscriptionRequest)
+	s.forwardWithBody(c, processor.EventsUpdate, jsonMediaType, message.EventsSubscription.Check)
 }
 
 // HandleDeleteSubscription handles DELETE /subscriptions/:subscriptionId

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 
 	"github.com/free5gc/nwdaf/internal/compat/message"
 	nwdaf_context "github.com/free5gc/nwdaf/internal/context"
@@ -29,27 +30,29 @@ func (s *Server) HandleCreateSMFSubscription(c *gin.Context) {
 	apiRoot, problem := s.targetAPIRoot(c, false)
 	var request nwdaf_context.SMFReferenceRequest
 	if problem == nil {
-		request, problem = s.smfReferenceRequest(c)
+		request, problem = smfReferenceRequest(c)
 	}
 	if _, _, found := callbackRole(s.cfg, request.NotifURI); problem == nil && !found {
 		problem = invalidRequest(causeMandatoryIEIncorrect, "/notifUri", notARoleCallback)
+	}
+	notifID := uuid.New().String()
+	var key string
+	var body []byte
+	if problem == nil {
+		key, body, problem = s.smfSubscription(apiRoot, request.Members, notifID)
 	}
 	if problem != nil {
 		writeGoProblem(c, problem)
 		return
 	}
+	smfRequest := consumer.Request{
+		Method: http.MethodPost, URI: apiRoot + smfSubscriptionsPath, ContentType: jsonMediaType, Body: body,
+	}
 	var (
-		smfRequest  consumer.Request
 		smfResponse *consumer.Response
 		smfErr      error
 	)
-	reference, created := s.smfSubscriptions.Create(apiRoot, request, func(notifID string) (string, bool) {
-		smfRequest = consumer.Request{
-			Method:      http.MethodPost,
-			URI:         apiRoot + smfSubscriptionsPath,
-			ContentType: jsonMediaType,
-			Body:        s.smfSubscription(request.Members, notifID),
-		}
+	reference, created := s.smfSubscriptions.Create(key, request, notifID, func() (string, bool) {
 		smfResponse, smfErr = consumer.Send(c.Request.Context(), s.cfg.GetRequestTimeout(), smfRequest)
 		if smfErr != nil || smfResponse.StatusCode != http.StatusCreated || smfResponse.Location == "" {
 			return "", false
@@ -57,7 +60,7 @@ func (s *Server) HandleCreateSMFSubscription(c *gin.Context) {
 		return smfResponse.Location, true
 	})
 	if !created {
-		writeNFResponse(c, smfRequest, smfResponse, smfErr, Created(message.EventExposure.Check))
+		writeNFResponse(c, smfRequest, smfResponse, smfErr, message.EventExposure.DecodeResponse)
 		return
 	}
 	c.Header("Location", factory.NwdafSbiDefaultScheme+"://"+c.Request.Host+smfSubscriptionsPath+"/"+reference.ID)
@@ -69,7 +72,7 @@ func (s *Server) HandleCreateSMFSubscription(c *gin.Context) {
 // with.
 func (s *Server) HandleRenewSMFSubscription(c *gin.Context) {
 	id := c.Param("id")
-	request, problem := s.smfReferenceRequest(c)
+	request, problem := smfReferenceRequest(c)
 	if problem != nil {
 		writeGoProblem(c, problem)
 		return
@@ -107,39 +110,44 @@ func (s *Server) HandleDeleteSMFSubscription(c *gin.Context) {
 }
 
 // smfReferenceRequest reads an NsmfEventExposure whose expiry is present and
-// later than now.
-func (s *Server) smfReferenceRequest(c *gin.Context) (nwdaf_context.SMFReferenceRequest, *models.ProblemDetails) {
+// later than now. Its members are kept as decoded, so that the subscription
+// at the SMF and the answers carry the members Go does not know.
+func smfReferenceRequest(c *gin.Context) (nwdaf_context.SMFReferenceRequest, *models.ProblemDetails) {
 	var request nwdaf_context.SMFReferenceRequest
-	body, problem := s.requestBody(c, jsonMediaType, message.EventExposure.Check, nil)
+	var subscription models.NsmfEventExposure
+	body, problem := readBody(c, jsonMediaType)
+	if problem == nil {
+		request.Members, problem = message.Decode[map[string]any](body)
+	}
+	if problem == nil {
+		subscription, problem = message.EventExposure.Decode(body)
+	}
 	if problem != nil {
 		return request, problem
 	}
-	var values struct {
-		NotifURI string `json:"notifUri"`
-		NotifID  string `json:"notifId"`
-		Expiry   string `json:"expiry"`
-	}
-	for _, target := range []any{&request.Members, &values} {
-		if err := json.Unmarshal(body, target); err != nil {
-			return request, invalidRequest(message.CauseInvalidMsgFormat, "", err.Error())
-		}
-	}
-	if values.Expiry == "" {
+	if subscription.Expiry == nil {
 		return request, invalidRequest(message.CauseMandatoryIEMissing, "/expiry", invalidParamReasonNotFound)
 	}
-	// The schema asserts the date-time format of expiry.
-	expiry, err := time.Parse(time.RFC3339, values.Expiry)
-	if err != nil || !expiry.After(time.Now()) {
+	if !subscription.Expiry.After(time.Now()) {
 		return request, invalidRequest(causeMandatoryIEIncorrect, "/expiry", "is not later than now")
 	}
-	request.NotifURI, request.NotifID, request.Expiry = values.NotifURI, values.NotifID, expiry
+	request.NotifURI, request.NotifID, request.Expiry = subscription.NotifUri, subscription.NotifId, *subscription.Expiry
 	return request, nil
 }
 
-// smfSubscription is the subscription that Go creates at the SMF for the
-// members of a local reference: notifUri is Go's UPF callback, notifId is
-// notifID, and there is no expiry or subId.
-func (s *Server) smfSubscription(members map[string]json.RawMessage, notifID string) []byte {
+// smfSubscription is the match key of a reference with members at the SMF of
+// apiRoot, and the subscription that Go creates there when no subscription
+// has the key: notifUri is Go's UPF callback, notifId is notifID, and there
+// is no expiry or subId.
+func (s *Server) smfSubscription(
+	apiRoot string,
+	members map[string]any,
+	notifID string,
+) (string, []byte, *models.ProblemDetails) {
+	key, err := nwdaf_context.SMFMatchKey(apiRoot, members)
+	if err != nil {
+		return "", nil, systemFailure(err)
+	}
 	subscription := make(map[string]any, len(members))
 	for name, value := range members {
 		subscription[name] = value
@@ -148,27 +156,23 @@ func (s *Server) smfSubscription(members map[string]json.RawMessage, notifID str
 	subscription["notifId"] = notifID
 	delete(subscription, "expiry")
 	delete(subscription, "subId")
-	return encode(subscription)
+	body, err := json.Marshal(subscription)
+	return key, body, systemFailure(err)
 }
 
 // writeSMFReference answers status with the representation of the local
 // reference id: the members the backend sent and the subId.
-func writeSMFReference(c *gin.Context, status int, members map[string]json.RawMessage, id string) {
+func writeSMFReference(c *gin.Context, status int, members map[string]any, id string) {
 	representation := make(map[string]any, len(members)+1)
 	for name, value := range members {
 		representation[name] = value
 	}
 	representation["subId"] = id
-	c.Header(ResponseSourceHeader, ResponseSourceGo)
-	c.Data(status, jsonMediaType, encode(representation))
-}
-
-// encode encodes members whose values are JSON values or strings.
-func encode(members map[string]any) []byte {
-	encoded, err := json.Marshal(members)
+	body, err := json.Marshal(representation)
 	if err != nil {
-		// Decoded JSON values and strings always encode.
-		return nil
+		writeGoProblem(c, systemFailure(err))
+		return
 	}
-	return encoded
+	c.Header(ResponseSourceHeader, ResponseSourceGo)
+	c.Data(status, jsonMediaType, body)
 }

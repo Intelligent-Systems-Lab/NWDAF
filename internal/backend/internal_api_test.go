@@ -267,53 +267,11 @@ func TestSendNotificationPostsTheBodyToTheTargetURI(t *testing.T) {
 	}
 }
 
-// dataStoreRecord is a raw data record that PyAnLF stores in ADRF.
+// dataStoreRecord is a raw data record that PyAnLF stores in ADRF, with a
+// member that no specification defines.
 const dataStoreRecord = `{"dataSub":[{"smfDataSub":{"notifId":"n1","notifUri":"http://127.0.0.1:9093/cb",` +
 	`"eventSubs":[{"event":"QFI_ALLOCATION"}]}}],"dataNotif":{"smfEventNotifs":[{"notifId":"n1",` +
-	`"eventNotifs":[{"event":"QFI_ALLOCATION","timeStamp":"2026-11-11T00:00:00Z"}]}]}}`
-
-// A hierarchical preparation notification passes the NOTE 1 of TS 29.520
-// table 5.5.6.2.8-1 with mLModelInfos; flTopologyReport alone does not
-// count (D19), so Go does not send it.
-func TestTrainingNotificationsCountOnlyStandardMembers(t *testing.T) {
-	const report = `"flTopologyReport":{"nfInstanceId":"10000000-0000-4000-8000-000000000001"}`
-	cases := []struct {
-		name       string
-		body       string
-		wantStatus int
-		wantSource string
-	}{
-		{
-			name: "with mLModelInfos",
-			body: `{"notifCorreId":"c1","mlCorreId":"p1","mLModelInfos":[{"event":"UE_COMMUNICATION",` +
-				`"mLFileAddr":{"mLModelUrl":"http://root.example/models/base"}}],` + report + `}`,
-			wantStatus: http.StatusNoContent, wantSource: backend.ResponseSourcePeer,
-		},
-		{
-			name:       "with flTopologyReport only",
-			body:       `{"notifCorreId":"c1","mlCorreId":"p1",` + report + `}`,
-			wantStatus: http.StatusBadRequest, wantSource: backend.ResponseSourceGo,
-		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			root := newPeer(t, answer{status: http.StatusNoContent})
-			apiURL := startInternalAPI(t, testConfig())
-
-			response := call(t, apiURL, internalRequest{
-				method: http.MethodPost, path: "/internal/notifications/nnwdaf-mlmodeltraining", contentType: jsonType,
-				headers: map[string]string{backend.TargetURIHeader: root.server.URL + "/callbacks/training/c1"},
-				body:    tc.body,
-			})
-
-			sent := root.calls == 1 && string(root.body) == tc.body
-			if response.status != tc.wantStatus || response.source != tc.wantSource ||
-				sent != (tc.wantStatus == http.StatusNoContent) {
-				t.Fatalf("response = %d %s %s, sent = %v", response.status, response.source, response.body, sent)
-			}
-		})
-	}
-}
+	`"eventNotifs":[{"event":"QFI_ALLOCATION","timeStamp":"2026-11-11T00:00:00Z"}]}]},"futureField":1}`
 
 type standardOperationCase struct {
 	name    string
@@ -421,35 +379,22 @@ func TestStandardOperationsSendToTheTargetAPIRoot(t *testing.T) {
 	}
 }
 
-func TestPeerResponsesAreReturnedAsIsWithTheirCheckResult(t *testing.T) {
+// Peer responses are only decoded (D25): every answer of the peer, also one
+// whose success body does not decode, is returned as is and marked PEER.
+func TestPeerResponsesAreReturnedAsIs(t *testing.T) {
 	registration := `{"modelId":1,"consumerId":"44444444-4444-4444-8444-444444444444"}`
 	cases := []struct {
-		name       string
-		path       string
-		body       string
-		reply      answer
-		wantSource string
+		name  string
+		reply answer
 	}{
+		{name: "error status", reply: answer{status: http.StatusForbidden, contentType: problemType, body: `{"status":403}`}},
 		{
-			name: "error status", path: "/nnwdaf-mlmodelmonitor/v1/registrations", body: registration,
-			reply:      answer{status: http.StatusForbidden, contentType: problemType, body: `{"status":403}`},
-			wantSource: backend.ResponseSourcePeer,
+			name:  "create without Location",
+			reply: answer{status: http.StatusCreated, contentType: jsonType, body: registration},
 		},
 		{
-			name: "create without Location", path: "/nnwdaf-mlmodelmonitor/v1/registrations", body: registration,
-			reply:      answer{status: http.StatusCreated, contentType: jsonType, body: registration},
-			wantSource: backend.ResponseSourcePeerInvalid,
-		},
-		{
-			name: "create with an invalid resource", path: "/nnwdaf-mlmodelmonitor/v1/registrations",
-			body:       registration,
-			reply:      answer{status: http.StatusCreated, contentType: jsonType, location: "http://a/r/1", body: `{}`},
-			wantSource: backend.ResponseSourcePeerInvalid,
-		},
-		{
-			name: "undeclared status", path: "/nadrf-datamanagement/v1/data-store-records", body: dataStoreRecord,
-			reply:      answer{status: http.StatusAccepted},
-			wantSource: backend.ResponseSourcePeerInvalid,
+			name:  "success body that does not decode",
+			reply: answer{status: http.StatusCreated, contentType: jsonType, location: "http://a/r/1", body: `{"modelId":"1"}`},
 		},
 	}
 	for _, tc := range cases {
@@ -458,11 +403,11 @@ func TestPeerResponsesAreReturnedAsIsWithTheirCheckResult(t *testing.T) {
 			apiURL := startInternalAPI(t, testConfig())
 
 			response := call(t, apiURL, internalRequest{
-				method: http.MethodPost, path: tc.path, contentType: jsonType, body: tc.body,
-				headers: map[string]string{backend.TargetAPIRootHeader: nf.server.URL},
+				method: http.MethodPost, path: "/nnwdaf-mlmodelmonitor/v1/registrations", contentType: jsonType,
+				body: registration, headers: map[string]string{backend.TargetAPIRootHeader: nf.server.URL},
 			})
 
-			if response.status != tc.reply.status || response.source != tc.wantSource ||
+			if response.status != tc.reply.status || response.source != backend.ResponseSourcePeer ||
 				response.location != tc.reply.location || string(response.body) != tc.reply.body {
 				t.Fatalf("response = %d %s %q %s", response.status, response.source, response.location, response.body)
 			}
@@ -560,21 +505,26 @@ func unsendableCases() []unsendableCase {
 			},
 		},
 		{
-			// TS 29.520 table 5.4.6.2.2-1.
-			name: "provision subscription without suppFeats", wantParam: "/suppFeats", wantCause: "MANDATORY_IE_MISSING",
+			name: "body that does not decode", wantCause: "INVALID_MSG_FORMAT",
 			request: internalRequest{
-				method: http.MethodPost, path: "/nnwdaf-mlmodelprovision/v1/subscriptions", contentType: jsonType,
-				body: `{"mLEventSubscs":[{"mLEvent":"UE_COMMUNICATION","mLEventFilter":{}}],` +
-					`"notifUri":"http://127.0.0.1:9292/callbacks/provision/1"}`,
+				method: http.MethodPost, path: "/nadrf-datamanagement/v1/data-retrieval-subscriptions",
+				contentType: jsonType, body: `{"notifCorrId":"c1","notificationURI":"http://127.0.0.1:9294/cb",` +
+					`"timePeriod":{"startTime":"yesterday","stopTime":"today"}}`,
 			},
 		},
 		{
-			// TS 29.520 table 5.5.6.2.2-1.
-			name: "training subscription without suppFeats", wantParam: "/suppFeats", wantCause: "MANDATORY_IE_MISSING",
+			name: "notification without a mandatory member", wantParam: "/notifCorreId",
+			wantCause: "MANDATORY_IE_MISSING",
 			request: internalRequest{
-				method: http.MethodPost, path: "/nnwdaf-mlmodeltraining/v1/subscriptions", contentType: jsonType,
-				body: `{"mLEventSubscs":[{"mLEvent":"UE_COMMUNICATION","mLEventFilter":{},"modelInterInfo":"b1"}],` +
-					`"notifUri":"http://127.0.0.1:9292/callbacks/training/1","notifCorreId":"c1"}`,
+				method: http.MethodPost, path: "/internal/notifications/nnwdaf-mlmodeltraining", contentType: jsonType,
+				body: `{"mlCorreId":"p1","mLModelInfos":[]}`,
+			},
+		},
+		{
+			name: "notification that does not decode", wantCause: "INVALID_MSG_FORMAT",
+			request: internalRequest{
+				method: http.MethodPost, path: "/internal/notifications/nnwdaf-eventssubscription", contentType: jsonType,
+				body: `{"subscriptionId":"s1"}`,
 			},
 		},
 		{
@@ -594,7 +544,9 @@ func TestRequestsGoCannotSendAreAnswered400AndNotSent(t *testing.T) {
 			apiURL := startInternalAPI(t, cfg)
 			if tc.request.headers == nil && tc.wantParam != backend.TargetAPIRootHeader &&
 				tc.wantParam != backend.TargetURIHeader {
-				tc.request.headers = map[string]string{backend.TargetAPIRootHeader: nf.server.URL}
+				tc.request.headers = map[string]string{
+					backend.TargetAPIRootHeader: nf.server.URL, backend.TargetURIHeader: nf.server.URL + "/cb",
+				}
 			}
 			if tc.target != "" {
 				tc.request.headers = map[string]string{backend.TargetAPIRootHeader: nf.server.URL + tc.target}
@@ -603,7 +555,7 @@ func TestRequestsGoCannotSendAreAnswered400AndNotSent(t *testing.T) {
 			response := call(t, apiURL, tc.request)
 
 			problem := decodeGoProblem(t, response, http.StatusBadRequest)
-			if problem.Cause != tc.wantCause || nf.calls != 0 ||
+			if problem.Cause != tc.wantCause || nf.calls != 0 || (tc.wantParam == "") != (len(problem.InvalidParams) == 0) ||
 				(tc.wantParam != "" && (len(problem.InvalidParams) != 1 || problem.InvalidParams[0].Param != tc.wantParam)) {
 				t.Fatalf("problem = %+v, peer calls = %d", problem, nf.calls)
 			}

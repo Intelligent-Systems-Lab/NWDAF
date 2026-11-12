@@ -1,8 +1,8 @@
 package context
 
 import (
-	"bytes"
 	"encoding/json"
+	"reflect"
 	"sort"
 	"sync"
 	"time"
@@ -34,24 +34,23 @@ type SMFReference struct {
 }
 
 // SMFReferenceRequest is the body of a request that creates or renews a
-// local reference: its members, and the values of notifUri, notifId and
-// expiry among them.
+// local reference: its members as decoded from JSON, and the values of
+// notifUri, notifId and expiry among them.
 type SMFReferenceRequest struct {
-	Members  map[string]json.RawMessage
+	Members  map[string]any
 	NotifURI string
 	NotifID  string
 	Expiry   time.Time
 }
 
-// SMFSubscribe creates the shared subscription at the SMF with notifID as
-// its notification correlation ID, and returns its URI and whether the SMF
-// created it.
-type SMFSubscribe func(notifID string) (uri string, created bool)
+// SMFSubscribe creates the shared subscription at the SMF, and returns its
+// URI and whether the SMF created it.
+type SMFSubscribe func() (uri string, created bool)
 
 type smfReference struct {
 	SMFReference
 	// members are the request members other than the expiry.
-	members      map[string]json.RawMessage
+	members      map[string]any
 	expiry       time.Time
 	timer        *time.Timer
 	subscription *smfSubscription
@@ -99,18 +98,33 @@ func NewSMFSubscriptions(unsubscribe func(uri string)) *SMFSubscriptions {
 	}
 }
 
-// Create adds a local reference to the subscription at the SMF of apiRoot
-// with the same match key: apiRoot and the members other than notifUri,
-// notifId, expiry and subId (architecture section 9.5, N6). When there is
-// none, subscribe creates it, and Create returns false when the SMF did not.
-// The creations of one match key run one at a time.
+// SMFMatchKey is the match key of a local reference with members at the SMF
+// of apiRoot: apiRoot and the JSON of the members other than notifUri,
+// notifId, expiry and subId, with the keys of every object sorted
+// (architecture section 9.5, N6).
+func SMFMatchKey(apiRoot string, members map[string]any) (string, error) {
+	kept := make(map[string]any, len(members))
+	for name, value := range members {
+		kept[name] = value
+	}
+	for _, name := range []string{smfNotifURI, smfNotifID, smfExpiry, smfSubID} {
+		delete(kept, name)
+	}
+	encoded, err := json.Marshal(kept)
+	return apiRoot + " " + string(encoded), err
+}
+
+// Create adds a local reference to the subscription with key, a match key
+// from SMFMatchKey. When there is none, subscribe creates it with notifID as
+// the notifId that Go gives the SMF, and Create returns false when the SMF
+// did not. The creations of one match key run one at a time.
 func (s *SMFSubscriptions) Create(
-	apiRoot string,
+	key string,
 	request SMFReferenceRequest,
+	notifID string,
 	subscribe SMFSubscribe,
 ) (SMFReference, bool) {
 	reference := newSMFReference(request)
-	key := apiRoot + " " + string(canonical(request.Members, smfNotifURI, smfNotifID, smfExpiry, smfSubID))
 	unlock := s.lockKey(key)
 	defer unlock()
 
@@ -122,8 +136,7 @@ func (s *SMFSubscriptions) Create(
 	}
 	s.mu.Unlock()
 
-	notifID := uuid.New().String()
-	uri, created := subscribe(notifID)
+	uri, created := subscribe()
 	if !created {
 		return SMFReference{}, false
 	}
@@ -190,7 +203,7 @@ func (s *SMFSubscriptions) References(correlationID string) ([]SMFReference, boo
 func newSMFReference(request SMFReferenceRequest) *smfReference {
 	reference := &smfReference{
 		SMFReference: SMFReference{ID: uuid.New().String(), NotifURI: request.NotifURI, NotifID: request.NotifID},
-		members:      map[string]json.RawMessage{},
+		members:      map[string]any{},
 		expiry:       request.Expiry,
 	}
 	for name, value := range request.Members {
@@ -268,39 +281,9 @@ func (s *SMFSubscriptions) lockKey(key string) func() {
 	}
 }
 
-// canonical is the JSON of members without the excluded ones, with the keys
-// of every object sorted.
-func canonical(members map[string]json.RawMessage, excluded ...string) []byte {
-	kept := make(map[string]any, len(members))
-	for name, value := range members {
-		kept[name] = canonicalValue(value)
-	}
-	for _, name := range excluded {
-		delete(kept, name)
-	}
-	encoded, err := json.Marshal(kept)
-	if err != nil {
-		// Decoded JSON values always encode.
-		return nil
-	}
-	return encoded
-}
-
-// canonicalValue decodes value keeping its numbers as written; json.Marshal
-// sorts the keys of the objects in it.
-func canonicalValue(value json.RawMessage) any {
-	decoder := json.NewDecoder(bytes.NewReader(value))
-	decoder.UseNumber()
-	var decoded any
-	if decoder.Decode(&decoded) != nil {
-		return string(value)
-	}
-	return decoded
-}
-
 // differingMembers are the members other than expiry and subId whose JSON
 // values differ between created and renewed, sorted.
-func differingMembers(created, renewed map[string]json.RawMessage) []string {
+func differingMembers(created, renewed map[string]any) []string {
 	names := map[string]bool{}
 	for name := range created {
 		names[name] = true
@@ -314,9 +297,7 @@ func differingMembers(created, renewed map[string]json.RawMessage) []string {
 	for name := range names {
 		before, inCreated := created[name]
 		after, inRenewed := renewed[name]
-		if inCreated != inRenewed ||
-			!bytes.Equal(canonical(map[string]json.RawMessage{name: before}),
-				canonical(map[string]json.RawMessage{name: after})) {
+		if inCreated != inRenewed || !reflect.DeepEqual(before, after) {
 			differing = append(differing, name)
 		}
 	}

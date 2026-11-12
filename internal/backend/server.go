@@ -21,14 +21,13 @@ import (
 // Internal headers (architecture section 9.1). TargetAPIRootHeader carries
 // the apiRoot of the NF a request goes to and TargetURIHeader the URI of a
 // notification to send; ResponseSourceHeader marks every internal API response
-// with its origin.
+// with its origin, the other NF (PEER) or Go (GO).
 const (
-	TargetAPIRootHeader       = "X-NWDAF-Target-Api-Root"
-	TargetURIHeader           = "X-NWDAF-Target-Uri"
-	ResponseSourceHeader      = "X-NWDAF-Response-Source"
-	ResponseSourcePeer        = "PEER"
-	ResponseSourcePeerInvalid = "PEER_INVALID"
-	ResponseSourceGo          = "GO"
+	TargetAPIRootHeader  = "X-NWDAF-Target-Api-Root"
+	TargetURIHeader      = "X-NWDAF-Target-Uri"
+	ResponseSourceHeader = "X-NWDAF-Response-Source"
+	ResponseSourcePeer   = "PEER"
+	ResponseSourceGo     = "GO"
 )
 
 // Server is the single backend-facing internal API: one listener on

@@ -7,7 +7,6 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/free5gc/nwdaf/internal/backend"
-	"github.com/free5gc/nwdaf/internal/compat/message"
 	"github.com/free5gc/nwdaf/internal/sbi/consumer"
 	"github.com/free5gc/nwdaf/pkg/factory"
 	"github.com/free5gc/openapi/models"
@@ -18,7 +17,7 @@ import (
 // backend to "POST {endpoint of role}{rest}", without a lookup (architecture
 // section 9.4). body is the notification as received. It answers 404 when
 // role is not configured or Go writes no callback for apiName, and 400 when
-// the notification does not conform to apiName.
+// the notification does not decode or lacks a required member.
 func (p *Processor) ForwardCallback(c *gin.Context, body []byte) *models.ProblemDetails {
 	role := factory.Role(c.Param("role"))
 	apiName := c.Param("apiName")
@@ -30,8 +29,8 @@ func (p *Processor) ForwardCallback(c *gin.Context, body []byte) *models.Problem
 			Detail: "the path is not a callback of a configured role",
 		}
 	}
-	if err := check(body); err != nil {
-		return message.Problem(err)
+	if problem := check(body); problem != nil {
+		return problem
 	}
 	prefix := factory.NwdafCallbackResURIPrefix + "/" + string(role) + "/" + apiName
 	uri := strings.TrimPrefix(c.Request.URL.EscapedPath(), prefix)
@@ -43,5 +42,5 @@ func (p *Processor) ForwardCallback(c *gin.Context, body []byte) *models.Problem
 		URI:         uri,
 		ContentType: c.GetHeader("Content-Type"),
 		Body:        body,
-	}, backend.NoContent())
+	}, nil)
 }

@@ -34,47 +34,44 @@ const (
 	TrainingUnsubscribe
 )
 
-// operationContract is the role of an operation and the responses that
-// TS 29.520 declares for it.
+// operationContract is the role of an operation and the decoder of the body
+// of its success, nil when the success has no body.
 type operationContract struct {
-	role      factory.Role
-	responses backend.Responses
+	role     factory.Role
+	response backend.ResponseDecoder
 }
 
 var (
-	checkEventsSubscription    = message.EventsSubscription.Check
-	checkProvisionSubscription = message.ProvisionSubscription.Check
-	checkMonitorRegistration   = message.MonitorRegistration.Check
-	checkMonitorSubscription   = message.MonitorSubscription.Check
-	checkTrainingSubscription  = message.TrainingSubscription.Check
+	eventsResponse    = message.EventsSubscription.DecodeResponse
+	provisionResponse = message.ProvisionSubscription.DecodeResponse
+	monitorResponse   = message.MonitorSubscription.DecodeResponse
+	trainingResponse  = message.TrainingSubscription.DecodeResponse
 )
 
 var operationContracts = map[Operation]operationContract{
-	EventsSubscribe:   {role: factory.RoleAnLF, responses: backend.Created(message.EventsSubscriptionCreated.Check)},
-	EventsUpdate:      {role: factory.RoleAnLF, responses: backend.Updated(checkEventsSubscription)},
-	EventsUnsubscribe: {role: factory.RoleAnLF, responses: backend.NoContent()},
-	ProvisionSubscribe: {
-		role: factory.RoleMTLF, responses: backend.Created(message.ProvisionSubscriptionCreation.Check),
-	},
-	ProvisionUpdate:      {role: factory.RoleMTLF, responses: backend.Updated(checkProvisionSubscription)},
-	ProvisionUnsubscribe: {role: factory.RoleMTLF, responses: backend.NoContent()},
-	MonitorRegister:      {role: factory.RoleMTLF, responses: backend.Created(checkMonitorRegistration)},
-	MonitorDeregister:    {role: factory.RoleMTLF, responses: backend.NoContent()},
-	MonitorSubscribe:     {role: factory.RoleAnLF, responses: backend.Created(checkMonitorSubscription)},
-	MonitorUpdate:        {role: factory.RoleAnLF, responses: backend.Updated(checkMonitorSubscription)},
-	MonitorUnsubscribe:   {role: factory.RoleAnLF, responses: backend.NoContent()},
-	TrainingSubscribe:    {role: factory.RoleMTLF, responses: backend.Created(message.TrainingSubscriptionCreated.Check)},
-	TrainingUpdate:       {role: factory.RoleMTLF, responses: backend.Updated(checkTrainingSubscription)},
-	TrainingModify:       {role: factory.RoleMTLF, responses: backend.Updated(checkTrainingSubscription)},
-	TrainingUnsubscribe:  {role: factory.RoleMTLF, responses: backend.NoContent()},
+	EventsSubscribe:      {role: factory.RoleAnLF, response: eventsResponse},
+	EventsUpdate:         {role: factory.RoleAnLF, response: eventsResponse},
+	EventsUnsubscribe:    {role: factory.RoleAnLF},
+	ProvisionSubscribe:   {role: factory.RoleMTLF, response: provisionResponse},
+	ProvisionUpdate:      {role: factory.RoleMTLF, response: provisionResponse},
+	ProvisionUnsubscribe: {role: factory.RoleMTLF},
+	MonitorRegister:      {role: factory.RoleMTLF, response: message.MonitorRegistration.DecodeResponse},
+	MonitorDeregister:    {role: factory.RoleMTLF},
+	MonitorSubscribe:     {role: factory.RoleAnLF, response: monitorResponse},
+	MonitorUpdate:        {role: factory.RoleAnLF, response: monitorResponse},
+	MonitorUnsubscribe:   {role: factory.RoleAnLF},
+	TrainingSubscribe:    {role: factory.RoleMTLF, response: trainingResponse},
+	TrainingUpdate:       {role: factory.RoleMTLF, response: trainingResponse},
+	TrainingModify:       {role: factory.RoleMTLF, response: trainingResponse},
+	TrainingUnsubscribe:  {role: factory.RoleMTLF},
 }
 
 // ForwardOperation forwards an external request to the backend of the role
 // that provides operation and writes the backend response to c as is
 // (architecture section 9.3). body is the request body that the handler has
 // already checked. It returns the problem to answer instead when the role is
-// not configured, the backend does not answer, or the backend response does
-// not conform to the operation.
+// not configured, the backend does not answer, or the body of the backend
+// response does not decode as the operation's.
 func (p *Processor) ForwardOperation(c *gin.Context, operation Operation, body []byte) *models.ProblemDetails {
 	contract := operationContracts[operation]
 	uri := c.Request.URL.EscapedPath()
@@ -86,28 +83,27 @@ func (p *Processor) ForwardOperation(c *gin.Context, operation Operation, body [
 		URI:         uri,
 		ContentType: c.GetHeader("Content-Type"),
 		Body:        body,
-	}, contract.responses)
+	}, contract.response)
 }
 
 // forward sends request to the backend of role, with request.URI after the
 // role's endpoint, and writes its response to c as is. It returns the problem
 // to answer instead when the role is not configured, the backend does not
-// answer, or the backend response does not conform to responses.
+// answer, or the body of a backend success does not decode with decode (D25).
 func (p *Processor) forward(
 	c *gin.Context,
 	role factory.Role,
 	request consumer.Request,
-	responses backend.Responses,
+	decode backend.ResponseDecoder,
 ) *models.ProblemDetails {
 	response, problem := backend.Forward(c.Request.Context(), p.config(), role, request)
 	if problem != nil {
 		return problem
 	}
-	if err := responses.Check(response.StatusCode, response.ContentType, response.Location,
-		response.Body); err != nil {
-		logger.ProcLog.Errorf("%s backend answered %s %s with a nonconforming response: %v",
+	if err := backend.DecodeResponse(response, decode); err != nil {
+		logger.ProcLog.Errorf("%s backend answered %s %s with a body that does not decode: %v",
 			role, request.Method, request.URI, err)
-		return openapi.ProblemDetailsSystemFailure("the backend response does not conform to the operation")
+		return openapi.ProblemDetailsSystemFailure("the backend response does not decode")
 	}
 	backend.WriteResponse(c, response)
 	return nil

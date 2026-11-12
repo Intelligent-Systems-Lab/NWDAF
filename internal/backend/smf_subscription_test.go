@@ -259,7 +259,7 @@ func TestSMFAnswersOtherThanCreatedWithLocationCreateNoReference(t *testing.T) {
 		{name: "rejected", reply: answer{status: http.StatusForbidden}, wantSource: backend.ResponseSourcePeer},
 		{
 			name: "created without Location", reply: answer{status: http.StatusCreated},
-			wantSource: backend.ResponseSourcePeerInvalid,
+			wantSource: backend.ResponseSourcePeer,
 		},
 	}
 	for _, tc := range cases {
@@ -306,6 +306,14 @@ func TestSMFReferencesGoCannotCreateAreAnswered400(t *testing.T) {
 			name: "missing SMF", body: exampleReference(), noTarget: true,
 			wantParam: backend.TargetAPIRootHeader, wantCause: "MANDATORY_IE_MISSING",
 		},
+		{
+			name: "missing notifId", body: withMembers(t, exampleReference(), map[string]any{"notifId": nil}),
+			wantParam: "/notifId", wantCause: "MANDATORY_IE_MISSING",
+		},
+		{
+			name: "body that does not decode", body: withMembers(t, exampleReference(), map[string]any{"pduSeId": "one"}),
+			wantCause: "INVALID_MSG_FORMAT",
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -318,8 +326,8 @@ func TestSMFReferencesGoCannotCreateAreAnswered400(t *testing.T) {
 
 			problem := decodeGoProblem(t, call(t, apiURL, request), http.StatusBadRequest)
 
-			if problem.Cause != tc.wantCause || len(problem.InvalidParams) != 1 ||
-				problem.InvalidParams[0].Param != tc.wantParam {
+			if problem.Cause != tc.wantCause || (tc.wantParam == "" && len(problem.InvalidParams) != 0) ||
+				(tc.wantParam != "" && (len(problem.InvalidParams) != 1 || problem.InvalidParams[0].Param != tc.wantParam)) {
 				t.Fatalf("problem = %+v", problem)
 			}
 			smf.assertIdle(t)

@@ -70,8 +70,12 @@ func TestForwardCallbackRejectsWhatGoDidNotWrite(t *testing.T) {
 		{name: "unknown role", role: "dccf", apiName: "nnwdaf-mlmodelmonitor", wantStatus: 404},
 		{name: "API without a Go callback", role: "mtlf", apiName: "nnwdaf-eventssubscription", wantStatus: 404},
 		{
-			name: "notification that does not conform", role: "mtlf", apiName: "nnwdaf-mlmodelmonitor",
+			name: "notification without a mandatory member", role: "mtlf", apiName: "nnwdaf-mlmodelmonitor",
 			body: `{"modelAccuInfos":[{"modelId":1,"deviation":0.12}]}`, wantStatus: 400,
+		},
+		{
+			name: "notification that does not decode", role: "mtlf", apiName: "nnwdaf-mlmodelmonitor",
+			body: `{"notifCorrId":1}`, wantStatus: 400,
 		},
 	}
 	for _, tc := range cases {
@@ -90,17 +94,5 @@ func TestForwardCallbackRejectsWhatGoDidNotWrite(t *testing.T) {
 				t.Fatalf("problem = %+v, backend received %s %s", problem, mtlf.method, mtlf.path)
 			}
 		})
-	}
-}
-
-func TestForwardCallbackAnswersSystemFailureForNonconformingResponse(t *testing.T) {
-	mtlf := newBackendRecorder(t, backendAnswer{status: http.StatusOK, contentType: jsonType, body: `{}`})
-	processor := forwardTestProcessor("", mtlf.server.URL)
-
-	_, problem := forwardCallback(t, processor, "mtlf", "nnwdaf-mlmodelmonitor", monitorCallbackPath,
-		monitorNotification)
-
-	if problem == nil || problem.Status != http.StatusInternalServerError || problem.Cause != "SYSTEM_FAILURE" {
-		t.Fatalf("problem = %+v", problem)
 	}
 }

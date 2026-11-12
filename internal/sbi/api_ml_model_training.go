@@ -31,15 +31,15 @@ func (s *Server) getMLModelTrainingRoutes() []Route {
 }
 
 func (s *Server) HandleCreateMLModelTraining(c *gin.Context) {
-	s.forwardWithBody(c, processor.TrainingSubscribe, jsonMediaType, message.TrainingSubscriptionCreation)
+	s.forwardWithBody(c, processor.TrainingSubscribe, jsonMediaType, message.TrainingSubscription.Check)
 }
 
 func (s *Server) HandleReplaceMLModelTraining(c *gin.Context) {
-	s.forwardWithBody(c, processor.TrainingUpdate, jsonMediaType, message.TrainingSubscriptionRequest)
+	s.forwardWithBody(c, processor.TrainingUpdate, jsonMediaType, message.TrainingSubscription.Check)
 }
 
 func (s *Server) HandlePatchMLModelTraining(c *gin.Context) {
-	s.forwardWithBody(c, processor.TrainingModify, mergePatchMediaType, message.TrainingSubscriptionPatch)
+	s.forwardWithBody(c, processor.TrainingModify, mergePatchMediaType, message.TrainingSubscriptionPatch.Check)
 }
 
 func (s *Server) HandleDeleteMLModelTraining(c *gin.Context) {

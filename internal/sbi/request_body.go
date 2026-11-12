@@ -8,7 +8,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/free5gc/nwdaf/internal/compat/message"
 	"github.com/free5gc/nwdaf/internal/logger"
 	"github.com/free5gc/nwdaf/internal/sbi/processor"
 	"github.com/free5gc/nwdaf/internal/util"
@@ -22,19 +21,17 @@ const (
 	maxBodyBytes = 4 * 1024 * 1024
 )
 
-// forwardWithBody reads the request body of mediaType, checks it against
-// request and forwards it as received.
+// forwardWithBody reads the request body of mediaType, checks it with check
+// and forwards it as received.
 func (s *Server) forwardWithBody(
 	c *gin.Context,
 	operation processor.Operation,
 	mediaType string,
-	request *message.Message,
+	check func([]byte) *models.ProblemDetails,
 ) {
 	body, problem := readBody(c, mediaType)
 	if problem == nil {
-		if err := request.Check(body); err != nil {
-			problem = message.Problem(err)
-		}
+		problem = check(body)
 	}
 	if problem != nil {
 		util.GinProblemJson(c, problem)

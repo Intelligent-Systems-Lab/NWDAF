@@ -225,12 +225,36 @@ func TestUPFNotificationReachesEveryReferenceWithItsNotifID(t *testing.T) {
 	}
 }
 
-func TestUPFNotificationOfAnUnknownCorrelationIDIsNotFound(t *testing.T) {
-	n := newUPFTestNWDAF(t, http.StatusNoContent, http.StatusNoContent)
+// A notification of no shared subscription is not found, and one that does
+// not decode or lacks notificationItems is answered 400; none is distributed.
+func TestUPFNotificationsGoDoesNotDistribute(t *testing.T) {
+	cases := []struct {
+		name         string
+		notification func(goNotifID string) string
+		wantStatus   int32
+	}{
+		{
+			name:         "unknown correlationId",
+			notification: func(string) string { return upfNotification("unknown") },
+			wantStatus:   http.StatusNotFound,
+		},
+		{
+			name:         "without notificationItems",
+			notification: func(id string) string { return `{"correlationId":"` + id + `"}` },
+			wantStatus:   http.StatusBadRequest,
+		},
+		{name: "not an object", notification: func(string) string { return `[]` }, wantStatus: http.StatusBadRequest},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			n := newUPFTestNWDAF(t, http.StatusNoContent, http.StatusNoContent)
 
-	status, problem := n.distribute(t, upfNotification("unknown"))
+			status, problem := n.distribute(t, tc.notification(n.goNotifID))
 
-	if problem != http.StatusNotFound || n.anlf.body != nil || n.mtlf.body != nil {
-		t.Fatalf("response = %d, problem %d; backends received %s and %s", status, problem, n.anlf.body, n.mtlf.body)
+			if problem != tc.wantStatus || n.anlf.body != nil || n.mtlf.body != nil {
+				t.Fatalf("response = %d, problem %d; backends received %s and %s", status, problem, n.anlf.body,
+					n.mtlf.body)
+			}
+		})
 	}
 }

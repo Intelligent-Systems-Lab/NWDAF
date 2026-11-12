@@ -10,6 +10,7 @@ import (
 	"github.com/free5gc/nwdaf/internal/compat/message"
 	"github.com/free5gc/nwdaf/internal/logger"
 	"github.com/free5gc/nwdaf/internal/sbi/consumer"
+	"github.com/free5gc/openapi"
 	"github.com/free5gc/openapi/models"
 )
 
@@ -19,21 +20,18 @@ import (
 // and the rest as received (architecture section 9.5). A reference whose
 // backend answers 404 is removed; other failures are only logged. It answers
 // 204 once every reference is tried, 404 when no subscription has the
-// correlationId, and 400 when the notification does not conform.
+// correlationId, and 400 when the notification does not decode or lacks a
+// required member.
 func (p *Processor) DistributeUPFNotification(c *gin.Context, body []byte) *models.ProblemDetails {
-	if err := message.UPFNotification.Check(body); err != nil {
-		return message.Problem(err)
+	members, problem := message.Decode[map[string]json.RawMessage](body)
+	var notification message.NotificationData
+	if problem == nil {
+		notification, problem = message.UPFNotification.Decode(body)
 	}
-	var notification map[string]json.RawMessage
-	var correlation struct {
-		CorrelationID string `json:"correlationId"`
+	if problem != nil {
+		return problem
 	}
-	for _, target := range []any{&notification, &correlation} {
-		if err := json.Unmarshal(body, target); err != nil {
-			return message.Problem(err)
-		}
-	}
-	references, found := p.smfSubscriptions.References(correlation.CorrelationID)
+	references, found := p.smfSubscriptions.References(notification.CorrelationId)
 	if !found {
 		return &models.ProblemDetails{
 			Status: http.StatusNotFound,
@@ -44,19 +42,19 @@ func (p *Processor) DistributeUPFNotification(c *gin.Context, body []byte) *mode
 	for _, reference := range references {
 		notifID, err := json.Marshal(reference.NotifID)
 		if err == nil {
-			notification["correlationId"] = notifID
-			body, err = json.Marshal(notification)
+			members["correlationId"] = notifID
+			body, err = json.Marshal(members)
 		}
 		if err != nil {
 			logger.ProcLog.Errorf("encode the UPF notification for %s: %v", reference.NotifURI, err)
-			continue
+			return openapi.ProblemDetailsSystemFailure(err.Error())
 		}
-		response, problem := backend.ForwardNotification(c.Request.Context(), p.config(), consumer.Request{
+		response, forwardProblem := backend.ForwardNotification(c.Request.Context(), p.config(), consumer.Request{
 			Method: http.MethodPost, URI: reference.NotifURI, ContentType: c.GetHeader("Content-Type"), Body: body,
 		})
 		switch {
-		case problem != nil:
-			logger.ProcLog.Warnf("UPF notification to %s: %s", reference.NotifURI, problem.Detail)
+		case forwardProblem != nil:
+			logger.ProcLog.Warnf("UPF notification to %s: %s", reference.NotifURI, forwardProblem.Detail)
 		case response.StatusCode == http.StatusNotFound:
 			logger.ProcLog.Infof("%s answered 404; removing the local reference %s", reference.NotifURI, reference.ID)
 			p.smfSubscriptions.Delete(reference.ID)

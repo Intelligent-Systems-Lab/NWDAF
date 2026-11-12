@@ -20,6 +20,9 @@ const (
 	mergePatchMediaType = "application/merge-patch+json"
 )
 
+// ResponseDecoder decodes the body of a success response of an operation.
+type ResponseDecoder func(contentType string, body []byte) error
+
 // standardOperation is a standard operation that a backend asks Go to send to
 // another NF (architecture section 9.2). Go sends it with the same method,
 // path, query and body to the target API root.
@@ -33,9 +36,10 @@ type standardOperation struct {
 	query []string
 	// mediaType is the request body media type, empty when there is no body.
 	mediaType string
-	request   func([]byte) error
+	request   func([]byte) *models.ProblemDetails
 	callback  *callbackField
-	responses Responses
+	// response is nil when the success of the operation has no body.
+	response ResponseDecoder
 }
 
 // handleStandard sends a standard operation to the target API root and
@@ -63,7 +67,7 @@ func (s *Server) handleStandard(operation standardOperation) gin.HandlerFunc {
 			URI:         uri,
 			ContentType: c.GetHeader("Content-Type"),
 			Body:        body,
-		}, operation.responses)
+		}, operation.response)
 	}
 }
 
@@ -89,7 +93,7 @@ func (s *Server) HandleSendNotification(c *gin.Context) {
 		URI:         target,
 		ContentType: c.GetHeader("Content-Type"),
 		Body:        body,
-	}, NoContent())
+	}, nil)
 }
 
 // targetAPIRoot is the configured nrfUri for NRF discovery, and the
@@ -132,13 +136,8 @@ func mandatoryQuery(c *gin.Context, names []string) *models.ProblemDetails {
 	return nil
 }
 
-// requestBody reads the body, checks it and rewrites its callback.
-func (s *Server) requestBody(
-	c *gin.Context,
-	mediaType string,
-	check func([]byte) error,
-	callback *callbackField,
-) ([]byte, *models.ProblemDetails) {
+// readBody reads a request body of mediaType.
+func readBody(c *gin.Context, mediaType string) ([]byte, *models.ProblemDetails) {
 	received, _, err := mime.ParseMediaType(c.GetHeader("Content-Type"))
 	if err != nil || received != mediaType {
 		return nil, invalidRequest(message.CauseInvalidMsgFormat, "Content-Type", "must be "+mediaType)
@@ -147,43 +146,60 @@ func (s *Server) requestBody(
 	if err != nil {
 		return nil, invalidRequest(message.CauseInvalidMsgFormat, "", err.Error())
 	}
-	if err = check(body); err != nil {
-		return nil, message.Problem(err)
+	return body, nil
+}
+
+// requestBody reads the body, checks it and rewrites its callback.
+func (s *Server) requestBody(
+	c *gin.Context,
+	mediaType string,
+	check func([]byte) *models.ProblemDetails,
+	callback *callbackField,
+) ([]byte, *models.ProblemDetails) {
+	body, problem := readBody(c, mediaType)
+	if problem == nil {
+		problem = check(body)
 	}
-	if callback == nil {
-		return body, nil
+	if problem != nil || callback == nil {
+		return body, problem
 	}
 	return rewriteCallback(s.cfg, body, *callback)
 }
 
 // send sends request and returns the NF response to the backend as is,
-// marked PEER or PEER_INVALID by whether it conforms to responses (D18-4).
-func (s *Server) send(c *gin.Context, request consumer.Request, responses Responses) {
+// marked PEER (D18-4, D25).
+func (s *Server) send(c *gin.Context, request consumer.Request, decode ResponseDecoder) {
 	response, err := consumer.Send(c.Request.Context(), s.cfg.GetRequestTimeout(), request)
-	writeNFResponse(c, request, response, err, responses)
+	writeNFResponse(c, request, response, err, decode)
 }
 
 // writeNFResponse returns response, the answer of the NF to request, to the
-// backend as is, marked PEER or PEER_INVALID by whether it conforms to
-// responses; err means that the NF did not answer (D18-4).
+// backend as is, marked PEER; err means that the NF did not answer. A
+// success body that does not decode is only logged (D25).
 func writeNFResponse(
 	c *gin.Context,
 	request consumer.Request,
 	response *consumer.Response,
 	err error,
-	responses Responses,
+	decode ResponseDecoder,
 ) {
 	if err != nil {
 		logger.BackendLog.Warnf("%s %s got no response: %v", request.Method, request.URI, err)
 		writeGoProblem(c, noResponseProblem(err))
 		return
 	}
-	source := ResponseSourcePeer
-	if err = responses.Check(response.StatusCode, response.ContentType, response.Location,
-		response.Body); err != nil {
-		logger.BackendLog.Warnf("%s %s answered with a nonconforming response: %v", request.Method, request.URI, err)
-		source = ResponseSourcePeerInvalid
+	if err = DecodeResponse(response, decode); err != nil {
+		logger.BackendLog.Warnf("%s %s answered with a body that does not decode: %v", request.Method, request.URI, err)
 	}
-	c.Header(ResponseSourceHeader, source)
+	c.Header(ResponseSourceHeader, ResponseSourcePeer)
 	WriteResponse(c, response)
+}
+
+// DecodeResponse decodes the body of response with decode when response is
+// a success with a body; other responses are not decoded.
+func DecodeResponse(response *consumer.Response, decode ResponseDecoder) error {
+	if decode == nil || response.StatusCode/100 != 2 || len(response.Body) == 0 {
+		return nil
+	}
+	return decode(response.ContentType, response.Body)
 }

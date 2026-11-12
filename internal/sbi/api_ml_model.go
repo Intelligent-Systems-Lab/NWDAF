@@ -55,11 +55,11 @@ func (s *Server) getMLModelMonitorRoutes() []Route {
 }
 
 func (s *Server) HandleCreateMLModelProvision(c *gin.Context) {
-	s.forwardWithBody(c, processor.ProvisionSubscribe, jsonMediaType, message.ProvisionSubscriptionCreation)
+	s.forwardWithBody(c, processor.ProvisionSubscribe, jsonMediaType, message.ProvisionSubscription.Check)
 }
 
 func (s *Server) HandleReplaceMLModelProvision(c *gin.Context) {
-	s.forwardWithBody(c, processor.ProvisionUpdate, jsonMediaType, message.ProvisionSubscription)
+	s.forwardWithBody(c, processor.ProvisionUpdate, jsonMediaType, message.ProvisionSubscription.Check)
 }
 
 func (s *Server) HandleDeleteMLModelProvision(c *gin.Context) {
@@ -67,7 +67,7 @@ func (s *Server) HandleDeleteMLModelProvision(c *gin.Context) {
 }
 
 func (s *Server) HandleCreateMLModelMonitorRegistration(c *gin.Context) {
-	s.forwardWithBody(c, processor.MonitorRegister, jsonMediaType, message.MonitorRegistration)
+	s.forwardWithBody(c, processor.MonitorRegister, jsonMediaType, message.MonitorRegistration.Check)
 }
 
 func (s *Server) HandleDeleteMLModelMonitorRegistration(c *gin.Context) {
@@ -75,11 +75,11 @@ func (s *Server) HandleDeleteMLModelMonitorRegistration(c *gin.Context) {
 }
 
 func (s *Server) HandleCreateMLModelMonitorSubscription(c *gin.Context) {
-	s.forwardWithBody(c, processor.MonitorSubscribe, jsonMediaType, message.MonitorSubscription)
+	s.forwardWithBody(c, processor.MonitorSubscribe, jsonMediaType, message.MonitorSubscription.Check)
 }
 
 func (s *Server) HandleReplaceMLModelMonitorSubscription(c *gin.Context) {
-	s.forwardWithBody(c, processor.MonitorUpdate, jsonMediaType, message.MonitorSubscription)
+	s.forwardWithBody(c, processor.MonitorUpdate, jsonMediaType, message.MonitorSubscription.Check)
 }
 
 func (s *Server) HandleDeleteMLModelMonitorSubscription(c *gin.Context) {
