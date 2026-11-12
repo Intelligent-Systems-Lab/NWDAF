@@ -84,8 +84,7 @@ func newUPFTestNWDAF(t *testing.T, anlfStatus, mtlfStatus int) *upfTestNWDAF {
 	// subscriptions.
 	store := nwdaf_context.NewSMFSubscriptions(nfConsumer.DeleteSMFSubscription)
 	n.processor = NewProcessor(&testApp{cfg: cfg}, store)
-	if n.internalAPI, err = backend.NewServer(cfg, "33333333-3333-4333-8333-333333333333", nfConsumer,
-		store); err != nil {
+	if n.internalAPI, err = backend.NewServer(cfg, "33333333-3333-4333-8333-333333333333", store); err != nil {
 		t.Fatalf("NewServer() error = %v", err)
 	}
 	for notifID, notifURI := range map[string]string{

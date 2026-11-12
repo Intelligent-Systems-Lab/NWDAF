@@ -6,6 +6,7 @@ import (
 	"github.com/free5gc/nwdaf/internal/backend"
 	"github.com/free5gc/nwdaf/internal/compat/message"
 	"github.com/free5gc/nwdaf/internal/logger"
+	"github.com/free5gc/nwdaf/internal/sbi/consumer"
 	"github.com/free5gc/nwdaf/pkg/factory"
 	"github.com/free5gc/openapi"
 	"github.com/free5gc/openapi/models"
@@ -76,23 +77,26 @@ var operationContracts = map[Operation]operationContract{
 // not conform to the operation.
 func (p *Processor) ForwardOperation(c *gin.Context, operation Operation, body []byte) *models.ProblemDetails {
 	contract := operationContracts[operation]
-	return p.forward(c, contract.role, backend.ForwardRequest{
+	uri := c.Request.URL.EscapedPath()
+	if c.Request.URL.RawQuery != "" {
+		uri += "?" + c.Request.URL.RawQuery
+	}
+	return p.forward(c, contract.role, consumer.Request{
 		Method:      c.Request.Method,
-		Path:        c.Request.URL.EscapedPath(),
-		RawQuery:    c.Request.URL.RawQuery,
+		URI:         uri,
 		ContentType: c.GetHeader("Content-Type"),
 		Body:        body,
 	}, contract.responses)
 }
 
-// forward sends request to the backend of role and writes its response to c
-// as is. It returns the problem to answer instead when the role is not
-// configured, the backend does not answer, or the backend response does not
-// conform to responses.
+// forward sends request to the backend of role, with request.URI after the
+// role's endpoint, and writes its response to c as is. It returns the problem
+// to answer instead when the role is not configured, the backend does not
+// answer, or the backend response does not conform to responses.
 func (p *Processor) forward(
 	c *gin.Context,
 	role factory.Role,
-	request backend.ForwardRequest,
+	request consumer.Request,
 	responses backend.Responses,
 ) *models.ProblemDetails {
 	response, problem := backend.Forward(c.Request.Context(), p.config(), role, request)
@@ -102,16 +106,9 @@ func (p *Processor) forward(
 	if err := responses.Check(response.StatusCode, response.ContentType, response.Location,
 		response.Body); err != nil {
 		logger.ProcLog.Errorf("%s backend answered %s %s with a nonconforming response: %v",
-			role, request.Method, request.Path, err)
+			role, request.Method, request.URI, err)
 		return openapi.ProblemDetailsSystemFailure("the backend response does not conform to the operation")
 	}
-	if response.Location != "" {
-		c.Header("Location", response.Location)
-	}
-	if len(response.Body) == 0 {
-		c.Status(response.StatusCode)
-		return nil
-	}
-	c.Data(response.StatusCode, response.ContentType, response.Body)
+	backend.WriteResponse(c, response)
 	return nil
 }

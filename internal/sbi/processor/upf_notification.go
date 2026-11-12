@@ -9,6 +9,7 @@ import (
 	"github.com/free5gc/nwdaf/internal/backend"
 	"github.com/free5gc/nwdaf/internal/compat/message"
 	"github.com/free5gc/nwdaf/internal/logger"
+	"github.com/free5gc/nwdaf/internal/sbi/consumer"
 	"github.com/free5gc/openapi/models"
 )
 
@@ -50,8 +51,9 @@ func (p *Processor) DistributeUPFNotification(c *gin.Context, body []byte) *mode
 			logger.ProcLog.Errorf("encode the UPF notification for %s: %v", reference.NotifURI, err)
 			continue
 		}
-		response, problem := backend.ForwardNotification(c.Request.Context(), p.config(), reference.NotifURI,
-			c.GetHeader("Content-Type"), body)
+		response, problem := backend.ForwardNotification(c.Request.Context(), p.config(), consumer.Request{
+			Method: http.MethodPost, URI: reference.NotifURI, ContentType: c.GetHeader("Content-Type"), Body: body,
+		})
 		switch {
 		case problem != nil:
 			logger.ProcLog.Warnf("UPF notification to %s: %s", reference.NotifURI, problem.Detail)

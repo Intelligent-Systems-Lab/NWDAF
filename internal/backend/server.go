@@ -12,7 +12,6 @@ import (
 
 	nwdaf_context "github.com/free5gc/nwdaf/internal/context"
 	"github.com/free5gc/nwdaf/internal/logger"
-	"github.com/free5gc/nwdaf/internal/sbi/consumer"
 	"github.com/free5gc/nwdaf/pkg/factory"
 	"github.com/free5gc/openapi/models"
 	"github.com/free5gc/util/httpwrapper"
@@ -37,7 +36,6 @@ const (
 type Server struct {
 	cfg              *factory.Config
 	nfInstanceID     string
-	consumer         *consumer.Consumer
 	smfSubscriptions *nwdaf_context.SMFSubscriptions
 	httpServer       *http.Server
 	listener         net.Listener
@@ -45,13 +43,11 @@ type Server struct {
 }
 
 // NewServer builds the internal API. nfInstanceID is the NF instance ID that
-// the NWDAF context holds, consumer sends the requests that backends ask Go
-// to send, and smfSubscriptions holds the subscriptions that Go shares at
-// SMFs.
+// the NWDAF context holds, and smfSubscriptions holds the subscriptions that
+// Go shares at SMFs.
 func NewServer(
 	cfg *factory.Config,
 	nfInstanceID string,
-	consumer *consumer.Consumer,
 	smfSubscriptions *nwdaf_context.SMFSubscriptions,
 ) (*Server, error) {
 	gin.SetMode(gin.ReleaseMode)
@@ -59,7 +55,6 @@ func NewServer(
 	s := &Server{
 		cfg:              cfg,
 		nfInstanceID:     nfInstanceID,
-		consumer:         consumer,
 		smfSubscriptions: smfSubscriptions,
 		router:           logger_util.NewGinWithLogrus(logger.GinLog),
 	}

@@ -6,11 +6,12 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"time"
 )
 
 // Request is a request that Go sends to another NF for a backend
-// (architecture section 9.2): the method, Content-Type and body go to URI as
-// given.
+// (architecture section 9.2) or forwards to a backend (section 9.3): the
+// method, Content-Type and body go to URI as given.
 type Request struct {
 	Method      string
 	URI         string
@@ -18,8 +19,8 @@ type Request struct {
 	Body        []byte
 }
 
-// Response is the part of an NF response that Go passes back to the backend:
-// the status, Content-Type, Location and body.
+// Response is the part of a response that Go passes back: the status,
+// Content-Type, Location and body.
 type Response struct {
 	StatusCode  int
 	ContentType string
@@ -27,10 +28,10 @@ type Response struct {
 	Body        []byte
 }
 
-// Send sends request and returns the NF response as is, without following
-// redirects. An error means that no response arrived within
-// backend.requestTimeout.
-func (c *Consumer) Send(ctx context.Context, request Request) (*Response, error) {
+// Send sends request, to another NF or to a backend, and returns the
+// response as is, without following redirects. An error means that no
+// response arrived within timeout.
+func Send(ctx context.Context, timeout time.Duration, request Request) (*Response, error) {
 	outbound, err := http.NewRequestWithContext(ctx, request.Method, request.URI, bytes.NewReader(request.Body))
 	if err != nil {
 		return nil, err
@@ -38,7 +39,13 @@ func (c *Consumer) Send(ctx context.Context, request Request) (*Response, error)
 	if request.ContentType != "" {
 		outbound.Header.Set("Content-Type", request.ContentType)
 	}
-	response, err := c.client.Do(outbound)
+	client := &http.Client{
+		Timeout: timeout,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+	response, err := client.Do(outbound)
 	if err != nil {
 		return nil, err
 	}
@@ -59,7 +66,8 @@ func (c *Consumer) Send(ctx context.Context, request Request) (*Response, error)
 // (N7); any other result is only logged and not retried (architecture
 // section 9.5).
 func (c *Consumer) DeleteSMFSubscription(uri string) {
-	response, err := c.Send(context.Background(), Request{Method: http.MethodDelete, URI: uri})
+	response, err := Send(context.Background(), c.Config().GetRequestTimeout(),
+		Request{Method: http.MethodDelete, URI: uri})
 	switch {
 	case err != nil:
 		consumerLog.Warnf("DELETE %s got no response: %v", uri, err)

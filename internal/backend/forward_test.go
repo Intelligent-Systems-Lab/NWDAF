@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/free5gc/nwdaf/internal/backend"
+	"github.com/free5gc/nwdaf/internal/sbi/consumer"
 	"github.com/free5gc/nwdaf/pkg/factory"
 )
 
@@ -18,10 +19,9 @@ func forwardConfig(mtlfEndpoint string) *factory.Config {
 	return cfg
 }
 
-var provisionRequest = backend.ForwardRequest{
+var provisionRequest = consumer.Request{
 	Method:      http.MethodPost,
-	Path:        "/nnwdaf-mlmodelprovision/v1/subscriptions",
-	RawQuery:    "a=1",
+	URI:         "/nnwdaf-mlmodelprovision/v1/subscriptions?a=1",
 	ContentType: "application/json",
 	Body:        []byte(`{"notifUri":"http://consumer"}`),
 }
@@ -45,8 +45,8 @@ func TestForwardPassesOnlyTheContractFields(t *testing.T) {
 	}))
 	defer backendServer.Close()
 
-	response, problem := backend.Forward(t.Context(), forwardConfig(backendServer.URL+"/mtlf"), factory.RoleMTLF,
-		provisionRequest)
+	response, problem := backend.Forward(t.Context(), forwardConfig(backendServer.URL+"/mtlf"),
+		factory.RoleMTLF, provisionRequest)
 	if problem != nil {
 		t.Fatalf("Forward() problem = %+v", problem)
 	}
@@ -58,7 +58,7 @@ func TestForwardPassesOnlyTheContractFields(t *testing.T) {
 		t.Fatalf("backend received %s %s body=%s headers=%v",
 			received.Method, received.URL, receivedBody, received.Header)
 	}
-	want := backend.ForwardResponse{
+	want := consumer.Response{
 		StatusCode:  http.StatusTemporaryRedirect,
 		ContentType: "application/json",
 		Location:    "http://127.0.0.1:9292/elsewhere",
@@ -99,7 +99,8 @@ func TestForwardMapsBackendFailures(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			response, problem := backend.Forward(t.Context(), forwardConfig(tc.endpoint), tc.role, provisionRequest)
+			response, problem := backend.Forward(t.Context(), forwardConfig(tc.endpoint), tc.role,
+				provisionRequest)
 			if response != nil || problem == nil || problem.Status != tc.wantStatus || problem.Cause != tc.wantCause {
 				t.Fatalf("Forward() = %+v, %+v; want status %d cause %q", response, problem, tc.wantStatus, tc.wantCause)
 			}

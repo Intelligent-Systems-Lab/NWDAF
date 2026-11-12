@@ -8,6 +8,7 @@ import (
 
 	"github.com/free5gc/nwdaf/internal/backend"
 	"github.com/free5gc/nwdaf/internal/compat/message"
+	"github.com/free5gc/nwdaf/internal/sbi/consumer"
 	"github.com/free5gc/nwdaf/pkg/factory"
 	"github.com/free5gc/openapi/models"
 )
@@ -33,10 +34,13 @@ func (p *Processor) ForwardCallback(c *gin.Context, body []byte) *models.Problem
 		return message.Problem(err)
 	}
 	prefix := factory.NwdafCallbackResURIPrefix + "/" + string(role) + "/" + apiName
-	return p.forward(c, role, backend.ForwardRequest{
+	uri := strings.TrimPrefix(c.Request.URL.EscapedPath(), prefix)
+	if c.Request.URL.RawQuery != "" {
+		uri += "?" + c.Request.URL.RawQuery
+	}
+	return p.forward(c, role, consumer.Request{
 		Method:      http.MethodPost,
-		Path:        strings.TrimPrefix(c.Request.URL.EscapedPath(), prefix),
-		RawQuery:    c.Request.URL.RawQuery,
+		URI:         uri,
 		ContentType: c.GetHeader("Content-Type"),
 		Body:        body,
 	}, backend.NoContent())

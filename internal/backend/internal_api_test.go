@@ -45,7 +45,7 @@ func startInternalAPI(t *testing.T, cfg *factory.Config) string {
 		t.Fatalf("NewConsumer() error = %v", err)
 	}
 	smfSubscriptions := nwdaf_context.NewSMFSubscriptions(nfConsumer.DeleteSMFSubscription)
-	server, err := backend.NewServer(cfg, "33333333-3333-4333-8333-333333333333", nfConsumer, smfSubscriptions)
+	server, err := backend.NewServer(cfg, "33333333-3333-4333-8333-333333333333", smfSubscriptions)
 	if err != nil {
 		t.Fatalf("NewServer() error = %v", err)
 	}

@@ -50,7 +50,7 @@ func (s *Server) HandleCreateSMFSubscription(c *gin.Context) {
 			ContentType: jsonMediaType,
 			Body:        s.smfSubscription(request.Members, notifID),
 		}
-		smfResponse, smfErr = s.consumer.Send(c.Request.Context(), smfRequest)
+		smfResponse, smfErr = consumer.Send(c.Request.Context(), s.cfg.GetRequestTimeout(), smfRequest)
 		if smfErr != nil || smfResponse.StatusCode != http.StatusCreated || smfResponse.Location == "" {
 			return "", false
 		}

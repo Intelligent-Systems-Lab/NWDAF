@@ -74,7 +74,7 @@ func NewApp(ctx context.Context, cfg *factory.Config) (*NwdafApp, error) {
 	if err != nil {
 		return nil, err
 	}
-	nwdaf.backendServer, err = backend.NewServer(cfg, nwdaf.nwdafCtx.NfId, nwdaf.consumer, smfSubscriptions)
+	nwdaf.backendServer, err = backend.NewServer(cfg, nwdaf.nwdafCtx.NfId, smfSubscriptions)
 	if err != nil {
 		return nil, err
 	}

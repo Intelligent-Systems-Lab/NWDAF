@@ -159,7 +159,7 @@ func (s *Server) requestBody(
 // send sends request and returns the NF response to the backend as is,
 // marked PEER or PEER_INVALID by whether it conforms to responses (D18-4).
 func (s *Server) send(c *gin.Context, request consumer.Request, responses Responses) {
-	response, err := s.consumer.Send(c.Request.Context(), request)
+	response, err := consumer.Send(c.Request.Context(), s.cfg.GetRequestTimeout(), request)
 	writeNFResponse(c, request, response, err, responses)
 }
 
@@ -185,12 +185,5 @@ func writeNFResponse(
 		source = ResponseSourcePeerInvalid
 	}
 	c.Header(ResponseSourceHeader, source)
-	if response.Location != "" {
-		c.Header("Location", response.Location)
-	}
-	if len(response.Body) == 0 {
-		c.Status(response.StatusCode)
-		return
-	}
-	c.Data(response.StatusCode, response.ContentType, response.Body)
+	WriteResponse(c, response)
 }
