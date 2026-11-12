@@ -7,44 +7,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"go.uber.org/mock/gomock"
-
-	nwdaf_context "github.com/free5gc/nwdaf/internal/context"
-	"github.com/free5gc/nwdaf/internal/sbi/processor"
 	"github.com/free5gc/nwdaf/internal/util"
-	"github.com/free5gc/nwdaf/pkg/app"
-	"github.com/free5gc/nwdaf/pkg/factory"
 )
-
-type callbackTestApp struct {
-	*app.MockApp
-	processor *processor.Processor
-}
-
-func (a callbackTestApp) Processor() *processor.Processor {
-	return a.processor
-}
-
-// newCallbackSBI builds the SBI of an NWDAF whose only role is an MTLF at
-// mtlfEndpoint.
-func newCallbackSBI(t *testing.T, mtlfEndpoint string) *Server {
-	t.Helper()
-	cfg := &factory.Config{Configuration: &factory.Configuration{
-		Sbi: &factory.Sbi{Scheme: "http", BindingIPv4: "127.0.0.1", RegisterIPv4: "127.0.0.1", Port: 8280},
-		Backend: &factory.Backend{
-			BindingIPv4: "127.0.0.1", Port: 8290, RequestTimeout: 1,
-			Mtlf: &factory.RoleEndpoint{Endpoint: mtlfEndpoint},
-		},
-	}}
-	mockApp := app.NewMockApp(gomock.NewController(t))
-	mockApp.EXPECT().Config().Return(cfg).AnyTimes()
-	nwdafProcessor := processor.NewProcessor(mockApp, nwdaf_context.NewSMFSubscriptions(nil))
-	server, err := NewServer(callbackTestApp{MockApp: mockApp, processor: nwdafProcessor}, "")
-	if err != nil {
-		t.Fatalf("NewServer() error = %v", err)
-	}
-	return server
-}
 
 // Architecture section 9.8, B10: the Monitor notification on Go-C's callback
 // reaches PyMTLF-C at POST {endpoint}{rest}; a callback of a role that is not
@@ -64,7 +28,7 @@ func TestCallbackRouteForwardsToTheRoleInThePath(t *testing.T) {
 		w.WriteHeader(http.StatusNoContent)
 	}))
 	defer mtlf.Close()
-	server := newCallbackSBI(t, mtlf.URL)
+	server := newTestSBI(t, "", mtlf.URL)
 
 	for role, wantStatus := range map[string]int{"mtlf": http.StatusNoContent, "anlf": http.StatusNotFound} {
 		request := httptest.NewRequestWithContext(t.Context(), http.MethodPost,
@@ -84,7 +48,7 @@ func TestCallbackRouteForwardsToTheRoleInThePath(t *testing.T) {
 // The UPF callback of architecture section 9.5 is routed beside the backend
 // callbacks; a notification of no shared subscription is not found.
 func TestUPFCallbackRouteReachesTheProcessor(t *testing.T) {
-	server := newCallbackSBI(t, "http://127.0.0.1:9292")
+	server := newTestSBI(t, "", "http://127.0.0.1:9292")
 	notification := `{"correlationId":"unknown","notificationItems":[{"eventType":"USER_DATA_USAGE_MEASURES",` +
 		`"ueIpv4Addr":"10.60.0.1","timeStamp":"2026-11-11T10:00:30Z"}]}`
 	request := httptest.NewRequestWithContext(t.Context(), http.MethodPost,

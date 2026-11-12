@@ -52,18 +52,11 @@ type nwdafApp interface {
 	Processor() *processor.Processor
 }
 
-type processorAPI interface {
-	ForwardOperation(c *gin.Context, operation processor.Operation, body []byte) *models.ProblemDetails
-	ForwardCallback(c *gin.Context, body []byte) *models.ProblemDetails
-	DistributeUPFNotification(c *gin.Context, body []byte) *models.ProblemDetails
-}
-
 type Server struct {
 	nwdafApp
 
 	httpServer *http.Server
 	router     *gin.Engine
-	processor  processorAPI
 }
 
 const (
@@ -76,9 +69,8 @@ func NewServer(nwdaf nwdafApp, tlsKeyLogPath string) (*Server, error) {
 	gin.SetMode(gin.ReleaseMode)
 
 	s := &Server{
-		nwdafApp:  nwdaf,
-		router:    logger_util.NewGinWithLogrus(logger.GinLog),
-		processor: nwdaf.Processor(),
+		nwdafApp: nwdaf,
+		router:   logger_util.NewGinWithLogrus(logger.GinLog),
 	}
 
 	s.router.Use(metrics.InboundMetrics())
@@ -154,10 +146,6 @@ func (s *Server) getEventsSubscriptionRoutes() []Route {
 			APIFunc: s.HandleDeleteSubscription,
 		},
 	}
-}
-
-func (s *Server) Processor() processorAPI {
-	return s.processor
 }
 
 func (s *Server) Run(wg *sync.WaitGroup) error {

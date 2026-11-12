@@ -43,7 +43,7 @@ func (s *Server) forwardWithBody(
 // forward hands an external request to the processor, which writes the
 // backend response; a problem the processor returns is written here.
 func (s *Server) forward(c *gin.Context, operation processor.Operation, body []byte) {
-	if problem := s.processor.ForwardOperation(c, operation, body); problem != nil {
+	if problem := s.Processor().ForwardOperation(c, operation, body); problem != nil {
 		util.GinProblemJson(c, problem)
 	}
 }

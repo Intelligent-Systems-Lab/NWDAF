@@ -2,39 +2,11 @@ package sbi
 
 import (
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
-	"github.com/gin-gonic/gin"
-
-	"github.com/free5gc/nwdaf/internal/sbi/processor"
-	"github.com/free5gc/nwdaf/internal/util"
-	"github.com/free5gc/openapi/models"
+	"github.com/free5gc/nwdaf/pkg/factory"
 )
-
-// apiMLModelProcessorStub records the operation and body a handler forwards.
-type apiMLModelProcessorStub struct {
-	called    bool
-	operation processor.Operation
-	body      []byte
-	problem   *models.ProblemDetails
-}
-
-func (s *apiMLModelProcessorStub) ForwardOperation(
-	_ *gin.Context, operation processor.Operation, body []byte,
-) *models.ProblemDetails {
-	s.called, s.operation, s.body = true, operation, append([]byte(nil), body...)
-	return s.problem
-}
-
-func (*apiMLModelProcessorStub) ForwardCallback(*gin.Context, []byte) *models.ProblemDetails {
-	return nil
-}
-
-func (*apiMLModelProcessorStub) DistributeUPFNotification(*gin.Context, []byte) *models.ProblemDetails {
-	return nil
-}
 
 func TestMLModelRouteMatricesMatchRelease18Methods(t *testing.T) {
 	t.Parallel()
@@ -68,6 +40,8 @@ func TestMLModelRouteMatricesMatchRelease18Methods(t *testing.T) {
 }
 
 const (
+	apiEventsBody = `{"eventSubscriptions":[{"event":"UE_COMMUNICATION","tgtUe":{"supis":["imsi-466920000000001"]}}],` +
+		`"notificationURI":"http://consumer.example/callback","futureField":1}`
 	apiProvisionBody = `{"mLEventSubscs":[{"mLEvent":"UE_COMMUNICATION","mLEventFilter":{}}],` +
 		`"notifUri":"http://consumer.example/callback","suppFeats":"0","futureField":{"release":18}}`
 	apiProvisionUpdateBody = `{"mLEventSubscs":[{"mLEvent":"UE_COMMUNICATION","mLEventFilter":{}}],` +
@@ -77,146 +51,104 @@ const (
 		`"notifCorrId":"corr-1"}`
 )
 
-// Each handler forwards the request body as received under its operation;
-// the operation decides the role (processor tests cover the role mapping).
-func TestMLModelHandlersForwardTheirOperation(t *testing.T) {
-	gin.SetMode(gin.TestMode)
+// Each external operation reaches the endpoint of the role that provides it
+// (architecture section 3.1, D7) with its method, path and body unchanged,
+// and the backend answer comes back.
+func TestExternalOperationsReachTheRoleThatProvidesThem(t *testing.T) {
+	const (
+		events    = factory.NwdafEventsSubResUriPrefix + "/subscriptions"
+		provision = factory.NwdafMLModelProvisionResURIPrefix + "/subscriptions"
+		registers = factory.NwdafMLModelMonitorResURIPrefix + "/registrations"
+		monitors  = factory.NwdafMLModelMonitorResURIPrefix + "/subscriptions"
+		trainings = factory.NwdafMLModelTrainingResURIPrefix + "/subscriptions"
+	)
+	training := apiCandidateTrainingBody()
 	tests := []struct {
-		name      string
-		method    string
-		body      string
-		mediaType string
-		handle    func(*Server, *gin.Context)
-		want      processor.Operation
+		method, path, body string
+		mediaType          string
+		toMTLF             bool
 	}{
+		{method: http.MethodPost, path: events, body: apiEventsBody},
+		{method: http.MethodPut, path: events + "/s1", body: apiEventsBody},
+		{method: http.MethodDelete, path: events + "/s1"},
+		{method: http.MethodPost, path: provision, body: apiProvisionBody, toMTLF: true},
+		{method: http.MethodPut, path: provision + "/s1", body: apiProvisionUpdateBody, toMTLF: true},
+		{method: http.MethodDelete, path: provision + "/s1", toMTLF: true},
+		{method: http.MethodPost, path: registers, body: apiRegistrationBody, toMTLF: true},
+		{method: http.MethodDelete, path: registers + "/r1", toMTLF: true},
+		{method: http.MethodPost, path: monitors, body: apiMonitorBody, mediaType: "application/json; charset=utf-8"},
+		{method: http.MethodPut, path: monitors + "/s1", body: apiMonitorBody},
+		{method: http.MethodDelete, path: monitors + "/s1"},
+		{method: http.MethodPost, path: trainings, body: training, toMTLF: true},
+		{method: http.MethodPut, path: trainings + "/s1", body: training, toMTLF: true},
 		{
-			"provision create", http.MethodPost, apiProvisionBody, "application/json",
-			(*Server).HandleCreateMLModelProvision, processor.ProvisionSubscribe,
+			method: http.MethodPatch, path: trainings + "/s1", body: `{"flTopology":{"policy":{}}}`,
+			mediaType: mergePatchMediaType, toMTLF: true,
 		},
-		{
-			"provision replace", http.MethodPut, apiProvisionBody, "application/json",
-			(*Server).HandleReplaceMLModelProvision, processor.ProvisionUpdate,
-		},
-		{
-			"provision delete", http.MethodDelete, "", "",
-			(*Server).HandleDeleteMLModelProvision, processor.ProvisionUnsubscribe,
-		},
-		{
-			"monitor register", http.MethodPost, apiRegistrationBody, "application/json",
-			(*Server).HandleCreateMLModelMonitorRegistration, processor.MonitorRegister,
-		},
-		{
-			"monitor deregister", http.MethodDelete, "", "",
-			(*Server).HandleDeleteMLModelMonitorRegistration, processor.MonitorDeregister,
-		},
-		{
-			"monitor subscribe", http.MethodPost, apiMonitorBody, "application/json; charset=utf-8",
-			(*Server).HandleCreateMLModelMonitorSubscription, processor.MonitorSubscribe,
-		},
-		{
-			"monitor replace", http.MethodPut, apiMonitorBody, "application/json",
-			(*Server).HandleReplaceMLModelMonitorSubscription, processor.MonitorUpdate,
-		},
-		{
-			"monitor unsubscribe", http.MethodDelete, "", "",
-			(*Server).HandleDeleteMLModelMonitorSubscription, processor.MonitorUnsubscribe,
-		},
-		{
-			"training create", http.MethodPost, apiCandidateTrainingBody(), "application/json",
-			(*Server).HandleCreateMLModelTraining, processor.TrainingSubscribe,
-		},
-		{
-			"training replace", http.MethodPut, apiCandidateTrainingBody(), "application/json",
-			(*Server).HandleReplaceMLModelTraining, processor.TrainingUpdate,
-		},
-		{
-			"training patch", http.MethodPatch, `{"flTopology":{"policy":{}}}`, "application/merge-patch+json",
-			(*Server).HandlePatchMLModelTraining, processor.TrainingModify,
-		},
-		{
-			"training delete", http.MethodDelete, "", "",
-			(*Server).HandleDeleteMLModelTraining, processor.TrainingUnsubscribe,
-		},
+		{method: http.MethodDelete, path: trainings + "/s1", toMTLF: true},
 	}
 	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			stub := &apiMLModelProcessorStub{}
-			recorder := httptest.NewRecorder()
-			ginContext, _ := gin.CreateTestContext(recorder)
-			ginContext.Request = httptest.NewRequestWithContext(
-				t.Context(), test.method, "/subscriptions/sub-1", strings.NewReader(test.body),
-			)
-			if test.mediaType != "" {
-				ginContext.Request.Header.Set("Content-Type", test.mediaType)
+		t.Run(test.method+" "+test.path, func(t *testing.T) {
+			anlf, mtlf := newTestBackend(t, http.StatusNoContent, ""), newTestBackend(t, http.StatusNoContent, "")
+			server := newTestSBI(t, anlf.server.URL, mtlf.server.URL)
+			mediaType := test.mediaType
+			if mediaType == "" && test.body != "" {
+				mediaType = jsonMediaType
 			}
-			test.handle(&Server{processor: stub}, ginContext)
-			if !stub.called || stub.operation != test.want || string(stub.body) != test.body {
-				t.Fatalf("forwarded=%v operation=%d body=%s; response %d %s",
-					stub.called, stub.operation, stub.body, recorder.Code, recorder.Body)
+
+			response := serve(t, server, test.method, test.path, mediaType, test.body)
+
+			reached, idle := anlf, mtlf
+			if test.toMTLF {
+				reached, idle = mtlf, anlf
+			}
+			requests, bodies := reached.received()
+			if idleRequests, _ := idle.received(); len(idleRequests) != 0 {
+				t.Fatalf("the other role received %v", idleRequests)
+			}
+			if response.Code != http.StatusNoContent || len(requests) != 1 ||
+				requests[0] != test.method+" "+test.path || bodies[0] != test.body {
+				t.Fatalf("response %d %s; backend received %v %v", response.Code, response.Body, requests, bodies)
 			}
 		})
 	}
 }
 
-func TestMLModelHandlersValidateMediaTypeSizeAndMandatoryFields(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-	valid := `{"modelIds":[1],"notificationUri":"http://consumer.example/callback","notifCorrId":"corr-1"}`
+// Bodies that the NWDAF does not process (TS 29.500 section 5.2.7.2) and an
+// operation whose role is not configured are answered with a problem and
+// not forwarded.
+func TestRequestsTheNWDAFDoesNotForwardAreAnsweredWithAProblem(t *testing.T) {
+	monitors := factory.NwdafMLModelMonitorResURIPrefix + "/subscriptions"
 	tests := []struct {
-		name        string
-		contentType string
-		body        string
-		wantStatus  int
+		name, mediaType, body string
+		wantStatus            int
 	}{
-		{name: "missing media type", body: valid, wantStatus: http.StatusUnsupportedMediaType},
-		{name: "wrong media type", contentType: "text/plain", body: valid, wantStatus: http.StatusUnsupportedMediaType},
-		{name: "malformed JSON", contentType: "application/json", body: `{`, wantStatus: http.StatusBadRequest},
+		{name: "missing media type", body: apiMonitorBody, wantStatus: http.StatusUnsupportedMediaType},
 		{
-			name: "missing mandatory field", contentType: "application/json",
-			body:       `{"modelIds":[1],"notificationUri":"http://consumer.example/callback"}`,
-			wantStatus: http.StatusBadRequest,
+			name: "wrong media type", mediaType: "text/plain", body: apiMonitorBody,
+			wantStatus: http.StatusUnsupportedMediaType,
 		},
 		{
-			name: "oversized", contentType: "application/json",
-			body:       strings.Repeat(" ", maxBodyBytes+1),
+			name: "oversized", mediaType: jsonMediaType, body: strings.Repeat(" ", maxBodyBytes+1),
 			wantStatus: http.StatusRequestEntityTooLarge,
 		},
+		{
+			name: "Monitor Subscribe without AnLF", mediaType: jsonMediaType, body: apiMonitorBody,
+			wantStatus: http.StatusNotImplemented,
+		},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			recorder := httptest.NewRecorder()
-			ginContext, _ := gin.CreateTestContext(recorder)
-			ginContext.Request = httptest.NewRequestWithContext(
-				t.Context(),
-				http.MethodPost, "/subscriptions", strings.NewReader(test.body),
-			)
-			if test.contentType != "" {
-				ginContext.Request.Header.Set("Content-Type", test.contentType)
-			}
-			stub := &apiMLModelProcessorStub{}
-			(&Server{processor: stub}).HandleCreateMLModelMonitorSubscription(ginContext)
-			ginContext.Writer.WriteHeaderNow()
-			if recorder.Code != test.wantStatus {
-				t.Fatalf("status=%d want=%d body=%s", recorder.Code, test.wantStatus, recorder.Body.String())
-			}
-			if recorder.Header().Get("Content-Type") != util.ProblemJSONContentType || stub.called {
-				t.Fatalf("Content-Type=%q forwarded=%v", recorder.Header().Get("Content-Type"), stub.called)
+			mtlf := newTestBackend(t, http.StatusNoContent, "")
+			server := newTestSBI(t, "", mtlf.server.URL)
+
+			response := serve(t, server, http.MethodPost, monitors, test.mediaType, test.body)
+
+			problem := decodeProblemDetailsResponse(t, response)
+			if requests, _ := mtlf.received(); response.Code != test.wantStatus ||
+				int(problem.Status) != test.wantStatus || len(requests) != 0 {
+				t.Fatalf("status = %d %+v; backend received %v", response.Code, problem, requests)
 			}
 		})
-	}
-}
-
-func TestMLModelHandlerWritesProcessorProblemDetails(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-	stub := &apiMLModelProcessorStub{problem: &models.ProblemDetails{
-		Status: http.StatusNotImplemented,
-		Title:  http.StatusText(http.StatusNotImplemented),
-	}}
-	recorder := httptest.NewRecorder()
-	ginContext, _ := gin.CreateTestContext(recorder)
-	ginContext.Request = httptest.NewRequestWithContext(t.Context(), http.MethodDelete, "/registrations/reg-1", nil)
-	(&Server{processor: stub}).HandleDeleteMLModelMonitorRegistration(ginContext)
-	if recorder.Code != http.StatusNotImplemented ||
-		recorder.Header().Get("Content-Type") != util.ProblemJSONContentType {
-		t.Fatalf("status=%d Content-Type=%q", recorder.Code, recorder.Header().Get("Content-Type"))
 	}
 }

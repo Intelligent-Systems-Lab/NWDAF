@@ -34,7 +34,7 @@ func (s *Server) getCallbackRoutes() []Route {
 func (s *Server) HandleCallback(c *gin.Context) {
 	body, problem := readBody(c, jsonMediaType)
 	if problem == nil {
-		problem = s.processor.ForwardCallback(c, body)
+		problem = s.Processor().ForwardCallback(c, body)
 	}
 	if problem != nil {
 		util.GinProblemJson(c, problem)
@@ -46,7 +46,7 @@ func (s *Server) HandleCallback(c *gin.Context) {
 func (s *Server) HandleUPFNotification(c *gin.Context) {
 	body, problem := readBody(c, jsonMediaType)
 	if problem == nil {
-		problem = s.processor.DistributeUPFNotification(c, body)
+		problem = s.Processor().DistributeUPFNotification(c, body)
 	}
 	if problem != nil {
 		util.GinProblemJson(c, problem)
