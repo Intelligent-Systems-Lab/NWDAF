@@ -3,6 +3,7 @@ package backend_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -428,17 +429,19 @@ func TestTheLastDeletedReferenceDeletesTheSMFSubscription(t *testing.T) {
 
 // A reference expires at its expiry, which a renewal moves: the SMF
 // subscription of a reference that expires after the original expiry of a
-// renewed one is deleted first, and the renewed one at its new expiry.
+// renewed one is deleted first, and the renewed one at its new expiry. The
+// expiries are a second apart, so the order does not depend on how fast the
+// requests run.
 func TestReferencesExpireAtTheirLatestExpiry(t *testing.T) {
 	smf := subscribingSMF(t, http.StatusNoContent)
 	apiURL := startInternalAPI(t, goA())
-	renewed := smfReference(pyAnLFA+"/callbacks/upf/1", "n1", expiryIn(300*time.Millisecond), "30")
+	renewed := smfReference(pyAnLFA+"/callbacks/upf/1", "n1", expiryIn(time.Second), "30")
 	renewedID := subID(t, createReference(t, apiURL, smf.server.URL, renewed))
-	renewal := withMembers(t, renewed, map[string]any{"expiry": expiryIn(900 * time.Millisecond)})
+	renewal := withMembers(t, renewed, map[string]any{"expiry": expiryIn(3 * time.Second)})
 	if response := renewReference(t, apiURL, renewedID, renewal); response.status != http.StatusOK {
 		t.Fatalf("renew = %d %s", response.status, response.body)
 	}
-	expiring := smfReference(pyAnLFA+"/callbacks/upf/2", "n2", expiryIn(600*time.Millisecond), "60")
+	expiring := smfReference(pyAnLFA+"/callbacks/upf/2", "n2", expiryIn(2*time.Second), "60")
 	expiringID := subID(t, createReference(t, apiURL, smf.server.URL, expiring))
 	smf.next(t)
 	smf.next(t)
@@ -455,11 +458,44 @@ func TestReferencesExpireAtTheirLatestExpiry(t *testing.T) {
 	}
 }
 
-// Creations with the same match key run one at a time, so references created
-// while the SMF answers the first share its subscription.
+// endSignalingBody is a request body that closes read once it has been read
+// to its end.
+type endSignalingBody struct {
+	*strings.Reader
+	read chan struct{}
+}
+
+func (b endSignalingBody) Read(p []byte) (int, error) {
+	n, err := b.Reader.Read(p)
+	if errors.Is(err, io.EOF) {
+		close(b.read)
+	}
+	return n, err
+}
+
+// createReferenceWith calls the creation handler of server directly with
+// body, so that the test knows when Go has read the request.
+func createReferenceWith(t *testing.T, server *backend.Server, ctx context.Context, smfAPIRoot string,
+	body io.Reader,
+) int {
+	t.Helper()
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	c.Request = httptest.NewRequestWithContext(ctx, http.MethodPost, "http://127.0.0.1:8090"+smfSubscriptions, body)
+	c.Request.Header.Set("Content-Type", jsonType)
+	c.Request.Header.Set(backend.TargetAPIRootHeader, smfAPIRoot)
+	server.HandleCreateSMFSubscription(c)
+	return recorder.Code
+}
+
+// Creations with the same match key run one at a time: a reference created
+// while the SMF answers the first waits for it and shares its subscription.
+// The SMF answers only after Go has read the second request; reading it
+// leaves only steps without I/O before the creation, so a second
+// subscription would reach the SMF within the wait below.
 func TestConcurrentReferencesWithTheSameMatchKeySubscribeOnce(t *testing.T) {
-	posts := make(chan struct{}, 4)
-	release := make(chan struct{})
+	gin.SetMode(gin.TestMode)
+	posts, release := make(chan struct{}, 2), make(chan struct{})
 	smf := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		posts <- struct{}{}
 		<-release
@@ -467,34 +503,30 @@ func TestConcurrentReferencesWithTheSameMatchKeySubscribeOnce(t *testing.T) {
 		w.WriteHeader(http.StatusCreated)
 	}))
 	defer smf.Close()
-	apiURL := startInternalAPI(t, goA())
-	statuses := make(chan int, 2)
-	for range 2 {
-		go func() {
-			request, err := http.NewRequestWithContext(t.Context(), http.MethodPost, apiURL+smfSubscriptions,
-				strings.NewReader(exampleReference()))
-			if err != nil {
-				t.Errorf("NewRequest() error = %v", err)
-				statuses <- 0
-				return
-			}
-			request.Header.Set("Content-Type", jsonType)
-			request.Header.Set(backend.TargetAPIRootHeader, smf.URL)
-			response, err := http.DefaultClient.Do(request)
-			if err != nil {
-				t.Errorf("Do() error = %v", err)
-				statuses <- 0
-				return
-			}
-			statuses <- response.StatusCode
-			if err = response.Body.Close(); err != nil {
-				t.Errorf("close response: %v", err)
-			}
-		}()
+	var releaseOnce sync.Once
+	releaseSMF := func() { releaseOnce.Do(func() { close(release) }) }
+	// A failure below must not leave the SMF waiting, or closing it hangs.
+	defer releaseSMF()
+	server, err := backend.NewServer(goA(), "33333333-3333-4333-8333-333333333333",
+		nwdaf_context.NewSMFSubscriptions(func(string) {}))
+	if err != nil {
+		t.Fatalf("NewServer() error = %v", err)
 	}
-
+	statuses := make(chan int, 2)
+	go func() {
+		statuses <- createReferenceWith(t, server, t.Context(), smf.URL, strings.NewReader(exampleReference()))
+	}()
 	<-posts
-	close(release)
+	second := endSignalingBody{Reader: strings.NewReader(exampleReference()), read: make(chan struct{})}
+	go func() { statuses <- createReferenceWith(t, server, t.Context(), smf.URL, second) }()
+	<-second.read
+
+	select {
+	case <-posts:
+		t.Fatal("the second reference subscribed while the first subscription was in progress")
+	case <-time.After(200 * time.Millisecond):
+	}
+	releaseSMF()
 
 	for range 2 {
 		if status := <-statuses; status != http.StatusCreated {
@@ -510,6 +542,7 @@ func TestConcurrentReferencesWithTheSameMatchKeySubscribeOnce(t *testing.T) {
 // subscription in progress at the SMF: Go keeps it, so the next reference
 // with the same match key shares it instead of subscribing again.
 func TestSMFSubscriptionSurvivesTheBackendStoppingToWait(t *testing.T) {
+	gin.SetMode(gin.TestMode)
 	arrived, release := make(chan struct{}, 2), make(chan struct{})
 	smf := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		arrived <- struct{}{}
@@ -524,15 +557,7 @@ func TestSMFSubscriptionSurvivesTheBackendStoppingToWait(t *testing.T) {
 		t.Fatalf("NewServer() error = %v", err)
 	}
 	create := func(ctx context.Context) int {
-		gin.SetMode(gin.TestMode)
-		recorder := httptest.NewRecorder()
-		c, _ := gin.CreateTestContext(recorder)
-		c.Request = httptest.NewRequestWithContext(ctx, http.MethodPost, "http://127.0.0.1:8090"+smfSubscriptions,
-			strings.NewReader(exampleReference()))
-		c.Request.Header.Set("Content-Type", jsonType)
-		c.Request.Header.Set(backend.TargetAPIRootHeader, smf.URL)
-		server.HandleCreateSMFSubscription(c)
-		return recorder.Code
+		return createReferenceWith(t, server, ctx, smf.URL, strings.NewReader(exampleReference()))
 	}
 	ctx, stopWaiting := context.WithCancel(t.Context())
 	first := make(chan int, 1)
