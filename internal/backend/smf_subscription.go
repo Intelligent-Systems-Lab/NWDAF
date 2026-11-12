@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -61,7 +62,13 @@ func (s *Server) HandleCreateSMFSubscription(c *gin.Context) {
 		if smfErr != nil || smfResponse.StatusCode != http.StatusCreated || smfResponse.Location == "" {
 			return "", false
 		}
-		return smfResponse.Location, true
+		// A relative Location is resolved against the request URI (RFC 9110
+		// section 10.2.2), so that the later DELETE has an absolute URI.
+		location, err := resolveLocation(smfRequest.URI, smfResponse.Location)
+		if err != nil {
+			return "", false
+		}
+		return location, true
 	})
 	if !created {
 		writeNFResponse(c, smfRequest, smfResponse, smfErr, message.EventExposure.DecodeResponse)
@@ -69,6 +76,18 @@ func (s *Server) HandleCreateSMFSubscription(c *gin.Context) {
 	}
 	c.Header("Location", factory.NwdafSbiDefaultScheme+"://"+c.Request.Host+smfSubscriptionsPath+"/"+reference.ID)
 	writeSMFReference(c, http.StatusCreated, request.Members, reference.ID)
+}
+
+func resolveLocation(requestURI, location string) (string, error) {
+	base, err := url.Parse(requestURI)
+	if err != nil {
+		return "", err
+	}
+	reference, err := url.Parse(location)
+	if err != nil {
+		return "", err
+	}
+	return base.ResolveReference(reference).String(), nil
 }
 
 // HandleRenewSMFSubscription serves PUT .../subscriptions/{subId}: it sets a

@@ -26,6 +26,9 @@ const (
 	pyAnLFA = "http://127.0.0.1:9093"
 )
 
+// relativeLocation makes the fake SMF answer with a Location that is a path.
+const relativeLocation = "relative"
+
 // smfReference is the local reference of architecture section 9.8 (B3) with
 // expiry; notifUri, notifId and expiry are not part of the match key.
 func smfReference(notifURI, notifID, expiry, repPeriod string) string {
@@ -92,6 +95,9 @@ func newFakeSMF(t *testing.T, create answer, deleteStatus int) *fakeSMF {
 		created++
 		location := smf.server.URL + smfSubscriptions + "/" + strconv.Itoa(created)
 		mu.Unlock()
+		if create.location == relativeLocation {
+			location = smfSubscriptions + "/" + strconv.Itoa(created)
+		}
 		if create.location != "" {
 			w.Header().Set("Location", location)
 		}
@@ -424,6 +430,24 @@ func TestTheLastDeletedReferenceDeletesTheSMFSubscription(t *testing.T) {
 				t.Fatalf("SMF received %s %s", request.method, request.path)
 			}
 		})
+	}
+}
+
+// A relative Location of the SMF is resolved against the subscription request,
+// so the delete of the last reference reaches the SMF.
+func TestTheLastDeletedReferenceDeletesTheSMFSubscriptionLocatedByAPath(t *testing.T) {
+	smf := newFakeSMF(t, answer{status: http.StatusCreated, location: relativeLocation}, http.StatusNoContent)
+	apiURL := startInternalAPI(t, goA())
+	id := subID(t, createReference(t, apiURL, smf.server.URL, exampleReference()))
+	smf.next(t)
+
+	response := call(t, apiURL, internalRequest{method: http.MethodDelete, path: smfSubscriptions + "/" + id})
+
+	if response.status != http.StatusNoContent {
+		t.Fatalf("delete = %d", response.status)
+	}
+	if request := smf.next(t); request.method != http.MethodDelete || request.path != smfSubscriptions+"/1" {
+		t.Fatalf("SMF received %s %s", request.method, request.path)
 	}
 }
 
